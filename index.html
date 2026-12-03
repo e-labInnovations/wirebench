@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Fritzing-compatible electronics design in your browser." />
+    <title>Wirebench</title>
+  </head>
+  <body>
+    <header class="bar">
+      <strong class="brand">Wirebench</strong>
+      <label class="btn">
+        Open .fzz
+        <input id="file" type="file" accept=".fzz,.fz" hidden />
+      </label>
+      <select id="examples" aria-label="Example sketches">
+        <option value="">Fritzing examples…</option>
+      </select>
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="sketch" aria-selected="true">Breadboard</button>
+        <button role="tab" data-tab="parts" aria-selected="false">Parts</button>
+      </nav>
+    </header>
+
+    <main>
+      <section id="tab-sketch" class="tab">
+        <svg id="stage" xmlns="http://www.w3.org/2000/svg"><g id="layer"></g></svg>
+        <p id="empty" class="empty">Open a Fritzing <code>.fzz</code> file, drop one here, or pick an example.</p>
+      </section>
+      <section id="tab-parts" class="tab" hidden>
+        <div class="parts-bar">
+          <input id="part-search" type="search" placeholder="Search parts (title, family, module id)" />
+          <span id="part-count"></span>
+        </div>
+        <div id="part-grid" class="part-grid"></div>
+      </section>
+    </main>
+
+    <footer class="bar status" id="status">Loading parts index…</footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

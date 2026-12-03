@@ -1,0 +1,38 @@
+{
+  "name": "wirebench",
+  "version": "0.0.1",
+  "description": "Fritzing-compatible electronics design in your browser.",
+  "license": "MIT",
+  "author": "e-labInnovations",
+  "homepage": "https://wirebench.elabins.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/e-labInnovations/wirebench.git"
+  },
+  "keywords": [
+    "fritzing",
+    "breadboard",
+    "electronics",
+    "schematic",
+    "pcb",
+    "fzz"
+  ],
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch:parts": "node scripts/fetch-vendor.mjs",
+    "index:parts": "node scripts/build-index.mjs",
+    "check:sketches": "node scripts/check-sketches.mjs",
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "jszip": "^3.10.2"
+  },
+  "devDependencies": {
+    "fast-xml-parser": "^5.12.1",
+    "typescript": "~5.8.3",
+    "vite": "^6.4.6"
+  }
+}
