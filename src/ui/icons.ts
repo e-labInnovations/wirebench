@@ -1,0 +1,62 @@
+// Lucide icons, imported one by one so only these end up in the bundle.
+import {
+  createElement,
+  BookOpen,
+  ChevronDown,
+  CircuitBoard,
+  Command,
+  Expand,
+  FolderOpen,
+  Info,
+  Minus,
+  Monitor,
+  Moon,
+  Package,
+  PanelLeft,
+  PanelRight,
+  Plus,
+  Search,
+  Sun,
+  TriangleAlert,
+  Upload,
+  X,
+  type IconNode,
+} from 'lucide'
+
+const ICONS = {
+  book: BookOpen,
+  chevron: ChevronDown,
+  board: CircuitBoard,
+  command: Command,
+  fit: Expand,
+  open: FolderOpen,
+  info: Info,
+  minus: Minus,
+  system: Monitor,
+  dark: Moon,
+  part: Package,
+  panelLeft: PanelLeft,
+  panelRight: PanelRight,
+  plus: Plus,
+  search: Search,
+  light: Sun,
+  warning: TriangleAlert,
+  upload: Upload,
+  close: X,
+} satisfies Record<string, IconNode>
+
+export type IconName = keyof typeof ICONS
+
+export function icon(name: IconName, size = 16): SVGElement {
+  const el = createElement(ICONS[name], { width: size, height: size, 'stroke-width': 1.75 })
+  el.setAttribute('aria-hidden', 'true')
+  el.classList.add('icon')
+  return el
+}
+
+/** Replace every `<i data-icon="name">` placeholder in the page with its SVG. */
+export function hydrateIcons(root: ParentNode = document) {
+  for (const el of root.querySelectorAll<HTMLElement>('i[data-icon]')) {
+    el.replaceWith(icon(el.dataset.icon as IconName, Number(el.dataset.size) || 16))
+  }
+}

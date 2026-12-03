@@ -1,57 +1,61 @@
 // Draws a sketch's breadboard view as SVG.
-import type { Item, NoteItem, PartItem, Sketch, WireItem } from './sketch'
-import { resolvePart } from './library'
+import type { NoteItem, PartItem, Sketch, WireItem } from './sketch'
+import { resolvePart, type PartInfo } from './library'
 import { preparePartSvg, svgEl } from './partsvg'
 
-export interface RenderReport {
+export interface Skipped {
+  moduleId: string
+  title: string
+  reason: string
+}
+
+export interface RenderResult {
   parts: number
   wires: number
   notes: number
-  /** moduleId -> reason, for parts that could not be drawn. */
-  skipped: Map<string, { reason: string; count: number }>
+  skipped: Skipped[]
+  /** Library info for each drawn part, by item index. */
+  info: Map<number, PartInfo>
 }
 
-export async function renderBreadboard(sketch: Sketch, layer: SVGGElement): Promise<RenderReport> {
-  layer.replaceChildren()
-  const report: RenderReport = { parts: 0, wires: 0, notes: 0, skipped: new Map() }
-  const skip = (id: string, reason: string) => {
-    const s = report.skipped.get(id)
-    if (s) s.count++
-    else report.skipped.set(id, { reason, count: 1 })
-  }
+export async function renderBreadboard(sketch: Sketch, layer: SVGGElement): Promise<RenderResult> {
+  const result: RenderResult = { parts: 0, wires: 0, notes: 0, skipped: [], info: new Map() }
 
   // Resolve every part up front (in parallel), then draw in z order.
   const drawn = await Promise.all(
     sketch.items.map(async (item, i): Promise<SVGElement | null> => {
       if (item.kind === 'wire') return drawWire(item)
       if (item.kind === 'note') return drawNote(item)
-      return drawPart(item, sketch, `p${i}-`).catch((e: Error) => {
-        skip(item.moduleIdRef, e.message)
+      try {
+        const { el, info } = await drawPart(item, sketch, `p${i}-`)
+        result.info.set(i, info)
+        return el
+      } catch (e) {
+        result.skipped.push({ moduleId: item.moduleIdRef, title: item.title, reason: (e as Error).message })
         return null
-      })
+      }
     }),
   )
 
-  sketch.items.forEach((item: Item, i) => {
+  layer.replaceChildren()
+  sketch.items.forEach((item, i) => {
     const el = drawn[i]
     if (!el) return
-    el.dataset.title = item.title
+    el.dataset.index = String(i)
     layer.append(el)
-    if (item.kind === 'part') report.parts++
-    else if (item.kind === 'wire') report.wires++
-    else report.notes++
+    result[item.kind === 'part' ? 'parts' : item.kind === 'wire' ? 'wires' : 'notes']++
   })
-  return report
+  return result
 }
 
-async function drawPart(item: PartItem, sketch: Sketch, prefix: string): Promise<SVGElement> {
+async function drawPart(item: PartItem, sketch: Sketch, prefix: string) {
   const part = await resolvePart(item.moduleIdRef, sketch)
-  if (!part) throw new Error('no breadboard SVG (generated or missing part)')
+  if (!part) throw new Error('No breadboard image. Generated parts like pin headers are not supported yet.')
 
   const { el, legStyles } = preparePartSvg(part.svg, prefix, part.info.legIds)
   const t = item.transform
   const g = svgEl('g', {
-    class: 'part',
+    class: 'item part',
     transform: `translate(${item.pos.x} ${item.pos.y})${t ? ` matrix(${t.join(' ')})` : ''}`,
   })
   g.append(el)
@@ -72,7 +76,7 @@ async function drawPart(item: PartItem, sketch: Sketch, prefix: string): Promise
       }),
     )
   }
-  return g
+  return { el: g, info: part.info }
 }
 
 function drawWire(w: WireItem): SVGElement {
@@ -80,7 +84,7 @@ function drawWire(w: WireItem): SVGElement {
   const d = cp
     ? `M${p1.x},${p1.y} C${cp[0].x},${cp[0].y} ${cp[1].x},${cp[1].y} ${p2.x},${p2.y}`
     : `M${p1.x},${p1.y} L${p2.x},${p2.y}`
-  const g = svgEl('g', { class: 'wire', transform: `translate(${pos.x} ${pos.y})` })
+  const g = svgEl('g', { class: 'item wire', transform: `translate(${pos.x} ${pos.y})` })
   // Fritzing draws a darker edge under the wire colour.
   g.append(
     svgEl('path', { d, fill: 'none', stroke: shade(w.color, 0.6), 'stroke-width': w.width + 1.5, 'stroke-linecap': 'round' }),
@@ -90,9 +94,9 @@ function drawWire(w: WireItem): SVGElement {
 }
 
 function drawNote(n: NoteItem): SVGElement {
-  const g = svgEl('g', { class: 'note', transform: `translate(${n.pos.x} ${n.pos.y})` })
-  g.append(svgEl('rect', { width: n.width, height: n.height, fill: '#fffbcc', stroke: '#d6cf8c' }))
-  const fo = svgEl('foreignObject', { x: 4, y: 4, width: n.width - 8, height: n.height - 8 })
+  const g = svgEl('g', { class: 'item note', transform: `translate(${n.pos.x} ${n.pos.y})` })
+  g.append(svgEl('rect', { width: n.width, height: n.height, rx: 2, class: 'note-paper' }))
+  const fo = svgEl('foreignObject', { x: 6, y: 6, width: n.width - 12, height: n.height - 12 })
   const div = document.createElement('div')
   div.className = 'note-text'
   div.textContent = n.text
@@ -101,7 +105,7 @@ function drawNote(n: NoteItem): SVGElement {
   return g
 }
 
-function shade(hex: string, f: number): string {
+export function shade(hex: string, f: number): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex)
   if (!m) return hex
   const n = parseInt(m[1], 16)

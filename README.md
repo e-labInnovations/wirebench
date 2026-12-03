@@ -13,15 +13,20 @@
 - Open a `.fzz` (or bare `.fz`) by file picker or drag and drop, or pick one of the
   44 example sketches that ship with Fritzing.
 - Breadboard view: parts at their saved position and rotation, bendable LED/resistor legs,
-  straight and curved wires, notes. Pan with drag, zoom with the wheel.
-- Parts tab: search and preview the breadboard artwork of the whole Fritzing library
-  (core, contrib, user).
+  straight and curved wires, notes. Pan with drag, zoom with the wheel or the zoom controls.
+- Click anything on the board to see its details in the inspector.
+- Parts bin: search and preview the breadboard artwork of the whole Fritzing library.
+- Command palette (⌘K / Ctrl+K) for examples and actions, light and dark themes,
+  works on phones.
 - Custom parts bundled inside a `.fzz` are used before the library, as in Fritzing.
+
+Keyboard: `⌘O` open, `⌘K` palette, `F` fit, `+` / `-` zoom, `0` 100%, `B` parts bin,
+`I` inspector, `/` search parts, `Esc` clear selection.
 
 ## Not yet
 
 - Generated parts (pin headers, DIP ICs, stripboard, perfboard, mystery part) are built by
-  Fritzing's C++ code rather than stored as SVG, so they are skipped for now. The status bar
+  Fritzing's C++ code rather than stored as SVG, so they are skipped for now. The inspector
   lists anything that was not drawn.
 - Editing and saving, schematic view, PCB view.
 - Production build: the parts library is only served by the dev server so far.

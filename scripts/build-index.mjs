@@ -21,7 +21,19 @@ const xml = new XMLParser({
   isArray: (name) => ['connector', 'p', 'layer', 'property', 'tag'].includes(name),
 })
 
-const text = (v) => (v == null ? '' : typeof v === 'object' ? String(v['#text'] ?? '') : String(v))
+// Some part files escape twice (`&amp;#8486;`), so numeric references survive parsing.
+const decode = (s) =>
+  s
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim()
+const text = (v) => decode(v == null ? '' : typeof v === 'object' ? String(v['#text'] ?? '') : String(v))
 
 // Bins in increasing priority: a moduleId found in a later bin replaces an earlier one.
 const bins = [

@@ -4,39 +4,119 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Fritzing-compatible electronics design in your browser." />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <title>Wirebench</title>
   </head>
   <body>
-    <header class="bar">
-      <strong class="brand">Wirebench</strong>
-      <label class="btn">
-        Open .fzz
+    <header class="topbar">
+      <button class="icon-btn" id="toggle-bin" type="button" aria-label="Show parts bin" aria-pressed="true" title="Parts bin (B)">
+        <i data-icon="panelLeft"></i>
+      </button>
+      <a class="brand" href="./" aria-label="Wirebench home">
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+          <rect x="2" y="5" width="28" height="22" rx="4" class="logo-body" />
+          <path d="M6 10h20" class="logo-rail-blue" />
+          <path d="M6 22h20" class="logo-rail-red" />
+          <path d="M10 18c0-6 12-6 12 0" class="logo-wire" />
+          <circle cx="10" cy="18" r="1.6" class="logo-pin" />
+          <circle cx="22" cy="18" r="1.6" class="logo-pin" />
+        </svg>
+        <span>Wirebench</span>
+      </a>
+
+      <div class="actions">
+        <button class="btn primary" id="open-btn" type="button" title="Open a .fzz file (⌘O)">
+          <i data-icon="open"></i><span class="label">Open</span>
+        </button>
+        <button class="btn" id="palette-btn" type="button" title="Search examples and actions (⌘K)">
+          <i data-icon="search"></i><span class="label">Examples and actions</span><kbd class="mod-k">⌘K</kbd>
+        </button>
         <input id="file" type="file" accept=".fzz,.fz" hidden />
-      </label>
-      <select id="examples" aria-label="Example sketches">
-        <option value="">Fritzing examples…</option>
-      </select>
-      <nav class="tabs" role="tablist">
-        <button role="tab" data-tab="sketch" aria-selected="true">Breadboard</button>
-        <button role="tab" data-tab="parts" aria-selected="false">Parts</button>
+      </div>
+
+      <nav class="views" aria-label="View">
+        <button type="button" aria-current="page">Breadboard</button>
+        <button type="button" disabled title="Schematic view is on the way">Schematic</button>
+        <button type="button" disabled title="PCB view is on the way">PCB</button>
       </nav>
+
+      <div class="theme-switch" role="group" aria-label="Colour theme">
+        <button type="button" data-theme-choice="system" aria-label="Match system" title="Match system"><i data-icon="system" data-size="15"></i></button>
+        <button type="button" data-theme-choice="light" aria-label="Light" title="Light"><i data-icon="light" data-size="15"></i></button>
+        <button type="button" data-theme-choice="dark" aria-label="Dark" title="Dark"><i data-icon="dark" data-size="15"></i></button>
+      </div>
+      <button class="icon-btn" id="toggle-inspector" type="button" aria-label="Show inspector" aria-pressed="true" title="Inspector (I)">
+        <i data-icon="panelRight"></i>
+      </button>
     </header>
+    <div class="rails" aria-hidden="true"></div>
 
-    <main>
-      <section id="tab-sketch" class="tab">
-        <svg id="stage" xmlns="http://www.w3.org/2000/svg"><g id="layer"></g></svg>
-        <p id="empty" class="empty">Open a Fritzing <code>.fzz</code> file, drop one here, or pick an example.</p>
-      </section>
-      <section id="tab-parts" class="tab" hidden>
-        <div class="parts-bar">
-          <input id="part-search" type="search" placeholder="Search parts (title, family, module id)" />
-          <span id="part-count"></span>
+    <div class="workspace" id="workspace">
+      <aside class="panel bin" id="bin" aria-label="Parts bin">
+        <div class="panel-head">
+          <h2 class="panel-title">Parts</h2>
+          <span class="bin-count muted"></span>
         </div>
-        <div id="part-grid" class="part-grid"></div>
-      </section>
-    </main>
+        <label class="search">
+          <i data-icon="search" data-size="15"></i>
+          <input type="search" placeholder="Search parts" aria-label="Search parts" />
+        </label>
+        <div class="chips" role="group" aria-label="Library">
+          <button type="button" data-bin="core" aria-pressed="true">Core</button>
+          <button type="button" data-bin="contrib" aria-pressed="false">Contributed</button>
+          <button type="button" data-bin="all" aria-pressed="false">All</button>
+        </div>
+        <div class="bin-grid"></div>
+      </aside>
 
-    <footer class="bar status" id="status">Loading parts index…</footer>
+      <main class="canvas" id="canvas">
+        <svg id="stage" xmlns="http://www.w3.org/2000/svg" aria-label="Breadboard view">
+          <g id="layer"></g>
+          <g id="overlay"><rect id="selection-box" visibility="hidden" /></g>
+        </svg>
+
+        <section class="empty" id="empty">
+          <div class="empty-card">
+            <svg class="empty-art" viewBox="0 0 120 64" aria-hidden="true">
+              <rect x="1" y="1" width="118" height="62" rx="6" class="ea-body" />
+              <path d="M10 10h100" class="ea-blue" /><path d="M10 54h100" class="ea-red" />
+              <g class="ea-holes"></g>
+              <path d="M34 40c0-18 52-18 52 0" class="ea-wire" />
+            </svg>
+            <h1>Open a Fritzing sketch</h1>
+            <p>Drop a <code>.fzz</code> file anywhere on this page, or start from one of the examples that ship with Fritzing.</p>
+            <div class="empty-actions">
+              <button class="btn primary" id="empty-open" type="button"><i data-icon="upload"></i>Choose a file</button>
+              <button class="btn" id="empty-examples" type="button"><i data-icon="book"></i>Browse examples</button>
+            </div>
+            <div class="quick" id="quick" aria-label="Popular examples"></div>
+          </div>
+        </section>
+
+        <div class="zoom" role="group" aria-label="Zoom" hidden>
+          <button class="icon-btn" type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (−)"><i data-icon="minus"></i></button>
+          <button class="zoom-level" type="button" id="zoom-level" title="Reset to 100% (0)">100%</button>
+          <button class="icon-btn" type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (+)"><i data-icon="plus"></i></button>
+          <span class="zoom-sep"></span>
+          <button class="icon-btn" type="button" data-zoom="fit" aria-label="Fit to screen" title="Fit to screen (F)"><i data-icon="fit"></i></button>
+        </div>
+
+        <div class="drop-hint" id="drop-hint" hidden>
+          <div><i data-icon="upload" data-size="28"></i><p>Drop to open</p></div>
+        </div>
+      </main>
+
+      <aside class="panel inspector" id="inspector" aria-label="Inspector"></aside>
+      <div class="scrim" id="scrim" hidden></div>
+    </div>
+
+    <footer class="statusbar">
+      <span id="status" role="status">Loading the parts library…</span>
+      <span class="spacer"></span>
+      <span id="cursor" class="muted" aria-hidden="true"></span>
+    </footer>
+
+    <div class="toast" id="toast" role="alert" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
