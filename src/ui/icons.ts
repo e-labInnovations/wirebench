@@ -4,6 +4,9 @@ import {
   BookOpen,
   ChevronDown,
   Cable,
+  FlipHorizontal2,
+  Lock,
+  LockOpen,
   CircuitBoard,
   Download,
   FilePlus,
@@ -57,6 +60,9 @@ const ICONS = {
   rotate: RotateCw,
   trash: Trash2,
   cable: Cable,
+  flip: FlipHorizontal2,
+  lock: Lock,
+  unlock: LockOpen,
 } satisfies Record<string, IconNode>
 
 export type IconName = keyof typeof ICONS

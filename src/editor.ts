@@ -40,9 +40,18 @@ function cloneItem(i: Item): Item {
   return { ...i, pos, links, legs, transform: i.transform ? [...i.transform] as PartItem['transform'] : undefined }
 }
 
+/** What Copy puts on the clipboard: items plus the part definitions they need. */
+interface Clip {
+  items: Item[]
+}
+let clipboard: Clip | null = null
+
 export class Editor {
   sketch: Sketch
+  /** The item the inspector shows: the last one clicked. */
   selected: number | null = null
+  /** Everything selected (wire pieces are expanded to whole wires when used). */
+  selection = new Set<number>()
   dirty = false
   /** Items changed since the file was read; their connections get re-detected. */
   touched = new Set<number>()
@@ -176,11 +185,73 @@ export class Editor {
   }
 
   // ---------- selection ----------
-  select(mi: number | null) {
-    this.selected = mi
+  /**
+   * Select an item. `toggle` adds or removes it (Shift-click); `add` keeps the current
+   * selection. Clicking an item that's already selected keeps the group, for dragging.
+   */
+  select(mi: number | null, mode: 'set' | 'toggle' | 'add' | 'keep' = 'set') {
+    if (mi == null) this.selection.clear()
+    else if (mode === 'toggle') {
+      if (this.selection.has(mi)) this.selection.delete(mi)
+      else this.selection.add(mi)
+    } else if (mode === 'add') this.selection.add(mi)
+    else if (mode === 'keep' && this.selection.has(mi)) {
+      /* keep the group */
+    } else {
+      this.selection.clear()
+      this.selection.add(mi)
+    }
+    for (const x of [...this.selection]) if (!this.item(x)) this.selection.delete(x)
+    this.selected = mi != null && this.selection.has(mi) ? mi : ([...this.selection].pop() ?? null)
+    this.paintSelection()
+    this.on.select(this.selected)
+  }
+
+  selectMany(mis: number[], add = false) {
+    if (!add) this.selection.clear()
+    for (const mi of mis) this.selection.add(mi)
+    this.selected = mis.length ? mis[mis.length - 1] : ([...this.selection].pop() ?? null)
+    this.paintSelection()
+    this.on.select(this.selected)
+  }
+
+  selectAll() {
+    this.selectMany(this.sketch.items.filter((i) => this.scene.editable(i)).map((i) => i.mi))
+  }
+
+  private paintSelection() {
     for (const el of this.stage.querySelectorAll('#layer > .selected')) el.classList.remove('selected')
-    for (const x of this.selectionMis(mi)) this.scene.node(x)?.classList.add('selected')
-    this.on.select(mi)
+    for (const x of this.selectionMis()) this.scene.node(x)?.classList.add('selected')
+  }
+
+  /** Selected items we can edit, with wires expanded to all their pieces. */
+  selectedItems(): Item[] {
+    const out = new Set<Item>()
+    for (const mi of this.selection) {
+      const it = this.item(mi)
+      if (!it || !this.scene.editable(it)) continue
+      if (it.kind === 'wire') for (const w of this.chainOf(it)) out.add(w)
+      else out.add(it)
+    }
+    return [...out]
+  }
+
+  /** Items inside a scene rectangle (fully contained), for box selection. */
+  itemsInRect(r: Rect): number[] {
+    const m = this.stage.getScreenCTM()
+    if (!m) return []
+    const inv = m.inverse()
+    const out: number[] = []
+    for (const it of this.sketch.items) {
+      if (!this.scene.editable(it)) continue
+      const node = this.scene.node(it.mi)
+      if (!node) continue
+      const b = node.getBoundingClientRect()
+      const a = new DOMPoint(b.left, b.top).matrixTransform(inv)
+      const c = new DOMPoint(b.right, b.bottom).matrixTransform(inv)
+      if (a.x >= r.x && a.y >= r.y && c.x <= r.x + r.w && c.y <= r.y + r.h) out.push(it.mi)
+    }
+    return out
   }
 
   // ---------- markers ----------
@@ -283,10 +354,10 @@ export class Editor {
   // ---------- changing ----------
   /** Delete the selection. A wire goes with every piece joined to it at bendpoints. */
   deleteSelected() {
-    const it = this.item(this.selected)
-    if (!it || !this.scene.editable(it)) return
+    const items = this.selectedItems()
+    if (!items.length) return
     this.checkpoint()
-    for (const x of it.kind === 'wire' ? this.chainOf(it) : [it]) this.removeItem(x)
+    for (const x of items) this.removeItem(x)
     this.select(null)
     this.committed()
   }
@@ -302,35 +373,207 @@ export class Editor {
     this.scene.remove(it.mi)
   }
 
+  /** Scene bounding box of some items. */
+  private boxOf(items: Item[]): Rect | null {
+    const m = this.stage.getScreenCTM()
+    if (!m) return null
+    const inv = m.inverse()
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const it of items) {
+      const node = this.scene.node(it.mi)
+      if (!node) continue
+      const b = node.getBoundingClientRect()
+      const a = new DOMPoint(b.left, b.top).matrixTransform(inv)
+      const c = new DOMPoint(b.right, b.bottom).matrixTransform(inv)
+      x0 = Math.min(x0, a.x); y0 = Math.min(y0, a.y); x1 = Math.max(x1, c.x); y1 = Math.max(y1, c.y)
+    }
+    return Number.isFinite(x0) ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null
+  }
+
+  /** Apply a scene-space transform to items: parts get it in their matrix, wires and notes move their points. */
+  private transformItems(items: Item[], m: DOMMatrix) {
+    for (const it of items) {
+      this.touched.add(it.mi)
+      if (it.kind === 'part') {
+        const full = m.multiply(partMatrix(it))
+        // Keep pos, put the rest in the transform (as Fritzing stores it).
+        it.transform = matrixToTransform(new DOMMatrix().translate(-it.pos.x, -it.pos.y).multiply(full))
+      } else if (it.kind === 'wire') {
+        const b = wireBezier(it)
+        const f = (p: Point) => {
+          const r = new DOMPoint(p.x, p.y).matrixTransform(m)
+          return { x: r.x, y: r.y }
+        }
+        setWireGeom(it, { p0: f(b.p0), c1: f(b.c1), c2: f(b.c2), p3: f(b.p3) }, !!it.cp)
+      } else {
+        const r = new DOMPoint(it.pos.x + it.width / 2, it.pos.y + it.height / 2).matrixTransform(m)
+        it.pos = { x: r.x - it.width / 2, y: r.y - it.height / 2 }
+      }
+      this.scene.updatePosition(it)
+    }
+  }
+
+  /** After a rotate or flip: drop the parts into holes nearby, or onto the grid. */
+  private resnap(items: Item[]) {
+    const parts = items.filter((i): i is PartItem => i.kind === 'part')
+    if (!parts.length) return
+    const moving = new Set(items.map((i) => i.mi))
+    const d = this.snapDelta(parts, { x: 0, y: 0 }, moving)
+    if (!d.x && !d.y) return
+    this.transformItems(items, new DOMMatrix().translate(d.x, d.y))
+  }
+
+  private movable(items: Item[]) {
+    return items.filter((i) => !(i.kind === 'part' && i.locked))
+  }
+
+  /** Rotate the selection about its centre (one part: about its own centre, as Fritzing does). */
   rotateSelected(deg = 90) {
-    const it = this.item(this.selected)
-    if (!it || it.kind !== 'part' || !this.scene.editable(it)) return
-    const size = this.scene.partSize(it)
-    if (!size) return
+    const items = this.movable(this.selectedItems())
+    if (!items.length) return
+    const single = items.length === 1 && items[0].kind === 'part' ? items[0] : null
+    const size = single ? this.scene.partSize(single) : null
+    const box = single && size ? partBox(single, size) : this.boxOf(items)
+    if (!box) return
     this.checkpoint()
-    this.touched.add(it.mi)
-    const box = partBox(it, size)
     const c = { x: box.x + box.w / 2, y: box.y + box.h / 2 }
-    const full = new DOMMatrix().translate(c.x, c.y).rotate(deg).translate(-c.x, -c.y).multiply(partMatrix(it))
-    // Keep pos, put the rest in the transform (as Fritzing stores it).
-    it.transform = matrixToTransform(new DOMMatrix().translate(-it.pos.x, -it.pos.y).multiply(full))
-    this.scene.updatePosition(it)
-    const d = this.snapDelta([it], { x: 0, y: 0 }, new Set([it.mi]))
-    it.pos = { x: it.pos.x + d.x, y: it.pos.y + d.y }
-    this.scene.updatePosition(it)
+    this.transformItems(items, new DOMMatrix().translate(c.x, c.y).rotate(deg).translate(-c.x, -c.y))
+    this.resnap(items)
+    this.paintSelection()
     this.committed()
+  }
+
+  /** Parts in the selection that Fritzing lets you flip this way. */
+  flippable(axis: 'h' | 'v'): PartItem[] {
+    return this.movable(this.selectedItems()).filter(
+      (i): i is PartItem => i.kind === 'part' && !!this.scene.def(i)?.flip[axis],
+    )
+  }
+
+  /** Flip each flippable selected part about its own centre. */
+  flipSelected(axis: 'h' | 'v') {
+    const parts = this.flippable(axis)
+    if (!parts.length) return false
+    this.checkpoint()
+    for (const p of parts) {
+      const size = this.scene.partSize(p)
+      if (!size) continue
+      const b = partBox(p, size)
+      const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
+      this.transformItems([p], new DOMMatrix().translate(c.x, c.y).scale(axis === 'h' ? -1 : 1, axis === 'v' ? -1 : 1).translate(-c.x, -c.y))
+    }
+    this.resnap(parts)
+    this.committed()
+    return true
+  }
+
+  /** Bring to front / send to back, within each item's own layer. */
+  restack(where: 'front' | 'back') {
+    const items = this.selectedItems()
+    if (!items.length) return
+    this.checkpoint()
+    for (const it of items) {
+      const band = Math.floor(it.z)
+      const others = this.sketch.items.filter((o) => o !== it && Math.floor(o.z) === band).map((o) => o.z)
+      if (!others.length) continue
+      it.z = where === 'front' ? Math.max(...others) + 0.00001 : Math.max(band, Math.min(...others) - 0.00001)
+      this.scene.remove(it.mi)
+    }
+    for (const it of items) this.scene.draw(it)
+    this.paintSelection()
+    this.committed()
+  }
+
+  /** Lock or unlock the selected parts (locked parts can't be moved). */
+  toggleLock() {
+    const parts = this.selectedItems().filter((i): i is PartItem => i.kind === 'part')
+    if (!parts.length) return
+    this.checkpoint()
+    const lock = !parts.every((p) => p.locked)
+    for (const p of parts) {
+      p.locked = lock
+      this.touched.add(p.mi)
+    }
+    this.committed()
+  }
+
+  get hasClipboard() {
+    return !!clipboard?.items.length
+  }
+
+  copy() {
+    const items = this.selectedItems()
+    if (!items.length) return false
+    clipboard = { items: items.map(cloneItem) }
+    return true
+  }
+
+  cut() {
+    if (!this.copy()) return
+    this.deleteSelected()
+  }
+
+  /** Paste the clipboard, offset a little (or centred on `at`), and select it. */
+  async paste(at?: Point) {
+    const clip = clipboard
+    if (!clip?.items.length) return
+    // Parts copied from another sketch need their definitions here too.
+    await Promise.all(clip.items.filter((i) => i.kind === 'part').map((i) => resolvePart((i as PartItem).moduleIdRef, this.sketch)))
+    this.checkpoint()
+    const fresh = clip.items.map(cloneItem).filter((i) => i.kind !== 'part' || this.sketch.defs.has(i.moduleIdRef))
+    // Offset: 0.2 in, or move the group's centre to `at`.
+    let dx = DPI * 0.2
+    let dy = DPI * 0.2
+    if (at) {
+      const xs = fresh.map((i) => i.pos.x)
+      const ys = fresh.map((i) => i.pos.y)
+      dx = at.x - (Math.min(...xs) + Math.max(...xs)) / 2
+      dy = at.y - (Math.min(...ys) + Math.max(...ys)) / 2
+    }
+    const remap = new Map<number, number>()
+    let next = this.nextMi()
+    for (const it of fresh) remap.set(it.mi, next++)
+    for (const it of fresh) {
+      it.mi = remap.get(it.mi)!
+      delete it.el
+      it.pos = { x: it.pos.x + dx, y: it.pos.y + dy }
+      if (it.kind === 'part') {
+        const def = this.sketch.defs.get(it.moduleIdRef)!
+        it.title = this.nextTitle(def.label)
+        it.locked = false
+      } else if (it.kind === 'wire') it.title = this.nextTitle('Wire')
+      if (it.kind !== 'note') {
+        // Keep only connections inside the pasted group.
+        const links = new Map<string, Link[]>()
+        for (const [cid, list] of it.links) {
+          const kept = list.filter((l) => remap.has(l.mi)).map((l) => ({ mi: remap.get(l.mi)!, cid: l.cid }))
+          if (kept.length) links.set(cid, kept)
+        }
+        it.links = links
+      }
+      this.sketch.items.push(it)
+      this.touched.add(it.mi)
+      this.scene.draw(it)
+    }
+    this.resnap(fresh)
+    this.selectMany(fresh.filter((i) => !(i.kind === 'wire' && this.chainOf(i)[0] !== i)).map((i) => i.mi))
+    this.committed()
+  }
+
+  async duplicate() {
+    if (this.copy()) await this.paste()
   }
 
   /** Recolour the selected wire, all of its pieces. */
   setWireColor(color: string) {
-    const it = this.item(this.selected)
-    if (!it || it.kind !== 'wire') return
+    const wires = this.selectedItems().filter((i): i is WireItem => i.kind === 'wire')
+    if (!wires.length) return
     this.checkpoint()
-    for (const w of this.chainOf(it)) {
+    for (const w of wires) {
       w.color = color
       this.scene.draw(w)
     }
-    this.select(it.mi)
+    this.paintSelection()
     this.committed()
   }
 
@@ -381,11 +624,16 @@ export class Editor {
     return n
   }
 
-  /** Items to outline when `mi` is selected: a whole wire chain, or just the item. */
-  selectionMis(mi: number | null = this.selected): number[] {
-    const it = this.item(mi)
-    if (!it) return []
-    return it.kind === 'wire' ? this.chainOf(it).map((w) => w.mi) : [it.mi]
+  /** Items to outline: the selection, with wires expanded to all their pieces. */
+  selectionMis(): number[] {
+    const out = new Set<number>()
+    for (const mi of this.selection) {
+      const it = this.item(mi)
+      if (!it) continue
+      if (it.kind === 'wire') for (const w of this.chainOf(it)) out.add(w.mi)
+      else out.add(mi)
+    }
+    return [...out]
   }
 
   /**
@@ -491,11 +739,10 @@ export class Editor {
   }
 
   nudge(dx: number, dy: number) {
-    const it = this.item(this.selected)
-    if (!it || !this.scene.editable(it)) return
+    const items = this.movable(this.selectedItems())
+    if (!items.length) return
     this.checkpoint()
-    const drag = this.beginMove(it)
-    drag.move({ x: dx, y: dy }, false)
+    this.beginMove(items).move({ x: dx, y: dy }, false)
     this.committed()
   }
 
@@ -504,12 +751,14 @@ export class Editor {
    * Start moving an item. Parts plugged into it come along, and so do the ends of
    * wires connected to anything that moves. Returns a function to apply a delta.
    */
-  beginMove(primary: Item) {
-    const moving = new Set<number>([primary.mi])
-    const hasFemale = primary.kind === 'part' && this.scene.def(primary)?.connectors.some((c) => c.type === 'female')
-    if (hasFemale) {
+  beginMove(primaries: Item | Item[]) {
+    const roots = this.movable(Array.isArray(primaries) ? primaries : [primaries])
+    const moving = new Set<number>(roots.map((i) => i.mi))
+    for (const primary of roots) {
+      const hasFemale = primary.kind === 'part' && this.scene.def(primary)?.connectors.some((c) => c.type === 'female')
+      if (!hasFemale) continue
       for (const other of this.sketch.items) {
-        if (other.kind !== 'part' || other === primary) continue
+        if (other.kind !== 'part' || moving.has(other.mi) || other.locked) continue
         if ([...other.links.values()].some((ls) => ls.some((l) => l.mi === primary.mi))) moving.add(other.mi)
       }
     }

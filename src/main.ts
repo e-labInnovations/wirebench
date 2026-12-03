@@ -14,6 +14,7 @@ import { Palette, type Command } from './ui/palette'
 import { PartsBin, PART_MIME } from './ui/partsbin'
 import { Inspector } from './ui/inspector'
 import { store } from './ui/store'
+import { openMenu, type MenuEntry } from './ui/menu'
 
 hydrateIcons()
 initTheme()
@@ -53,7 +54,44 @@ const viewport = new Viewport(stage, {
     if (!target.closest('#layer > .item')) editor?.select(null)
   },
 })
-attachInteractions(stage, () => editor, scene, () => viewport.scale)
+attachInteractions(stage, () => editor, scene, () => viewport.scale, {
+  contextMenu: (x, y, at, onItem) => openMenu(x, y, onItem ? itemMenu() : canvasMenu(at)),
+})
+
+function itemMenu(): MenuEntry[] {
+  const ed = editor!
+  const items = ed.selectedItems()
+  const parts = items.filter((i) => i.kind === 'part')
+  const locked = parts.length > 0 && parts.every((p) => p.kind === 'part' && p.locked)
+  const n = items.length
+  return [
+    { label: 'Rotate 90° clockwise', kbd: 'R', icon: 'rotate', run: () => ed.rotateSelected(90), disabled: locked },
+    { label: 'Rotate 90° counter-clockwise', kbd: '⇧R', run: () => ed.rotateSelected(-90), disabled: locked },
+    { label: 'Flip horizontal', kbd: 'H', run: () => ed.flipSelected('h'), disabled: !ed.flippable('h').length },
+    { label: 'Flip vertical', kbd: 'V', run: () => ed.flipSelected('v'), disabled: !ed.flippable('v').length },
+    'sep',
+    { label: 'Bring to front', kbd: `⇧${MOD}]`, run: () => ed.restack('front') },
+    { label: 'Send to back', kbd: `⇧${MOD}[`, run: () => ed.restack('back') },
+    ...(parts.length ? [{ label: locked ? 'Unlock' : 'Lock in place', kbd: `${MOD}L`, run: () => ed.toggleLock() } as MenuEntry] : []),
+    'sep',
+    { label: 'Cut', kbd: `${MOD}X`, run: () => ed.cut() },
+    { label: 'Copy', kbd: `${MOD}C`, run: () => ed.copy() },
+    { label: 'Duplicate', kbd: `${MOD}D`, run: () => ed.duplicate() },
+    'sep',
+    { label: n > 1 ? `Delete ${n} items` : 'Delete', kbd: '⌫', icon: 'trash', danger: true, run: () => ed.deleteSelected() },
+  ]
+}
+
+function canvasMenu(at: { x: number; y: number }): MenuEntry[] {
+  const ed = editor!
+  return [
+    { label: 'Paste here', kbd: `${MOD}V`, run: () => ed.paste(at), disabled: !ed.hasClipboard },
+    { label: 'Select all', kbd: `${MOD}A`, run: () => ed.selectAll() },
+    'sep',
+    { label: 'Fit to screen', kbd: 'F', icon: 'fit', run: fit },
+    { label: ed.curvy ? 'Curvy wires: on' : 'Curvy wires: off', icon: 'cable', run: () => ed.setCurvy(!ed.curvy) },
+  ]
+}
 
 stage.addEventListener('pointermove', (e) => {
   if (!editor) return
@@ -80,6 +118,8 @@ zoomLevel.addEventListener('click', () => viewport.zoomTo(1))
 const inspector = new Inspector($('inspector'), {
   rotate: () => editor?.rotateSelected(),
   remove: () => editor?.deleteSelected(),
+  flip: (axis) => editor?.flipSelected(axis),
+  lock: () => editor?.toggleLock(),
   wireColor: (hex) => editor?.setWireColor(hex),
   addPart: (id) => addPartAtCentre(id),
   setCurvy: (on) => editor?.setCurvy(on),
@@ -95,6 +135,14 @@ function showSelection(mi: number | null) {
     return
   }
   bin.clearSelection()
+  const many = ed.selectedItems()
+  const wholeWires = new Set(many.filter((i) => i.kind === 'wire').map((w) => ed.chainOf(w as never)[0]))
+  const count = many.filter((i) => i.kind !== 'wire').length + wholeWires.size
+  if (count > 1) {
+    inspector.showMulti(many, count, { flipH: ed.flippable('h').length > 0, flipV: ed.flippable('v').length > 0 })
+    placeSelection()
+    return
+  }
   inspector.showItem(
     item,
     item.kind === 'part' ? scene.def(item) : undefined,
@@ -364,6 +412,15 @@ addEventListener('keydown', (e) => {
   if (typing || t.closest('dialog')) return
   if (mod && key === 'z') return e.preventDefault(), e.shiftKey ? editor?.redo() : editor?.undo()
   if (mod && key === 'y') return e.preventDefault(), editor?.redo()
+  if (mod && key === 'a') return e.preventDefault(), editor?.selectAll()
+  if (mod && key === 'c') return void editor?.copy()
+  if (mod && key === 'x') return e.preventDefault(), editor?.cut()
+  if (mod && key === 'v') return e.preventDefault(), editor?.paste()
+  if (mod && key === 'd') return e.preventDefault(), editor?.duplicate()
+  if (mod && key === 'l') return e.preventDefault(), editor?.toggleLock()
+  if (mod && e.shiftKey && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
+    return e.preventDefault(), editor?.restack(e.code === 'BracketRight' ? 'front' : 'back')
+  }
   if (mod || e.altKey) return
   const step = e.shiftKey ? DPI : DPI * 0.1
   switch (e.key) {
@@ -374,6 +431,8 @@ addEventListener('keydown', (e) => {
     case 'b': setPanel('bin', !panelOpen('bin')); break
     case 'i': setPanel('inspector', !panelOpen('inspector')); break
     case 'r': case 'R': editor?.rotateSelected(e.shiftKey ? -90 : 90); break
+    case 'h': case 'H': editor?.flipSelected('h'); break
+    case 'v': case 'V': editor?.flipSelected('v'); break
     case 'Delete': case 'Backspace': editor?.deleteSelected(); break
     case 'ArrowLeft': editor?.nudge(-step, 0); break
     case 'ArrowRight': editor?.nudge(step, 0); break

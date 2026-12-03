@@ -35,6 +35,8 @@ export interface PartItem extends Base {
   moduleIdRef: string
   transform?: Matrix
   legs: Leg[]
+  /** Fritzing's "Lock Part": can't be moved. */
+  locked?: boolean
   /** Breadboard-view connections, by own connector id. */
   links: Map<string, Link[]>
 }
@@ -202,7 +204,7 @@ export function parseSketch(text: string, name: string, bundled: Sketch['bundled
       })
     }
 
-    items.push({ kind: 'part', ...base, moduleIdRef, transform, legs, links: readLinks(bb) })
+    items.push({ kind: 'part', ...base, moduleIdRef, transform, legs, links: readLinks(bb), locked: bb.getAttribute('locked') === 'true' })
   }
 
   items.sort((a, b) => a.z - b.z)

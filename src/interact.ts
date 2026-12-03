@@ -20,7 +20,38 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 const modKey = (e: MouseEvent) => (isMac ? e.metaKey : e.ctrlKey)
 type Joint = { w: WireItem; end: 0 | 1 }[]
 
-export function attachInteractions(stage: SVGSVGElement, getEditor: () => Editor | null, scene: Scene, getScale: () => number) {
+export interface InteractionHooks {
+  /** Right-click: show a menu for the selection (or the canvas, when nothing is under the cursor). */
+  contextMenu: (x: number, y: number, at: Point, onItem: boolean) => void
+}
+
+export function attachInteractions(
+  stage: SVGSVGElement,
+  getEditor: () => Editor | null,
+  scene: Scene,
+  getScale: () => number,
+  hooks: InteractionHooks,
+) {
+  // Space held: drag pans, like Fritzing and most design tools.
+  let spaceDown = false
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || (e.target as Element).closest?.('input, textarea, button, select, dialog, [contenteditable]')) return
+    e.preventDefault()
+    if (!spaceDown) {
+      spaceDown = true
+      stage.classList.add('space-pan')
+    }
+  })
+  addEventListener('keyup', (e) => {
+    if (e.code !== 'Space') return
+    spaceDown = false
+    stage.classList.remove('space-pan')
+  })
+  addEventListener('blur', () => {
+    spaceDown = false
+    stage.classList.remove('space-pan')
+  })
+
   const itemAt = (target: EventTarget | null): Item | undefined => {
     const ed = getEditor()
     const g = (target as Element | null)?.closest?.<SVGGElement>('#layer > .item')
@@ -41,14 +72,22 @@ export function attachInteractions(stage: SVGSVGElement, getEditor: () => Editor
     'pointerdown',
     (e) => {
       const ed = getEditor()
-      if (!ed || e.button !== 0) return
-      const item = itemAt(e.target)
-      if (!item) return
-      e.stopPropagation()
-      stage.setPointerCapture(e.pointerId)
-
+      if (!ed || e.button !== 0 || spaceDown) return // Viewport pans
       const startClient = { x: e.clientX, y: e.clientY }
       const startScene = ed.toScene(e)
+      let item = itemAt(e.target)
+      // A locked part acts like the canvas, except that wires still start from its pins.
+      if (item?.kind === 'part' && item.locked && !ed.connectorAt(item, startScene)) item = undefined
+      if (!item) {
+        if (e.pointerType === 'touch') return // one-finger drag pans on touch screens
+        e.stopPropagation()
+        stage.setPointerCapture(e.pointerId)
+        boxSelect(ed, e, startScene)
+        return
+      }
+      e.stopPropagation()
+      stage.setPointerCapture(e.pointerId)
+      const shift = e.shiftKey
       type Mode =
         | { kind: 'move' }
         | { kind: 'wireEnd'; w: WireItem; end: 0 | 1 }
@@ -80,7 +119,11 @@ export function attachInteractions(stage: SVGSVGElement, getEditor: () => Editor
           if (Math.hypot(ev.clientX - startClient.x, ev.clientY - startClient.y) < DRAG_START_PX) return
           started = true
           ed.checkpoint()
-          if (mode.kind === 'move') mover = ed.beginMove(item)
+          if (mode.kind === 'move') {
+            // Dragging a selected item moves the whole selection.
+            if (!ed.selection.has(item.mi)) ed.select(item.mi, shift ? 'add' : 'set')
+            mover = ed.beginMove(ed.selectedItems())
+          }
           if (mode.kind === 'wireEnd') wire = mode.w
           if (mode.kind === 'bend') mode = { kind: 'joint', joint: ed.splitWire(mode.w, startScene) }
           if (mode.kind === 'curve') curver = ed.beginCurve(mode.w, startScene)
@@ -90,7 +133,7 @@ export function attachInteractions(stage: SVGSVGElement, getEditor: () => Editor
             scene.draw(wire)
             mode = { kind: 'wireEnd', w: wire, end: 1 }
           }
-          ed.select(mode.kind === 'wireEnd' ? mode.w.mi : item.mi)
+          if (mode.kind !== 'move') ed.select(mode.kind === 'wireEnd' ? mode.w.mi : item.mi)
         }
         if (mode.kind === 'joint') return ed.moveJoint(mode.joint, ed.toScene(ev))
         if (mode.kind === 'curve') return curver!.move(ed.toScene(ev))
@@ -114,7 +157,7 @@ export function attachInteractions(stage: SVGSVGElement, getEditor: () => Editor
         ed.showHover()
         curver?.end()
         if (!started) {
-          ed.select(item.mi)
+          ed.select(item.mi, shift ? 'toggle' : 'set')
           return
         }
         // A wire that ended where it started is a mis-click.
@@ -136,6 +179,52 @@ export function attachInteractions(stage: SVGSVGElement, getEditor: () => Editor
     },
     { capture: true },
   )
+
+  /** Drag on empty canvas: draw a selection box; select what's fully inside on release. */
+  function boxSelect(ed: Editor, e: PointerEvent, start: Point) {
+    const overlay = stage.querySelector<SVGGElement>('#hover')!
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+    rect.setAttribute('class', 'box-select')
+    let dragged = false
+    const startClient = { x: e.clientX, y: e.clientY }
+    const area = (p: Point) => ({
+      x: Math.min(start.x, p.x),
+      y: Math.min(start.y, p.y),
+      w: Math.abs(p.x - start.x),
+      h: Math.abs(p.y - start.y),
+    })
+    const move = (ev: PointerEvent) => {
+      if (!dragged && Math.hypot(ev.clientX - startClient.x, ev.clientY - startClient.y) < DRAG_START_PX) return
+      if (!dragged) overlay.append(rect)
+      dragged = true
+      const r = area(ed.toScene(ev))
+      rect.setAttribute('x', String(r.x))
+      rect.setAttribute('y', String(r.y))
+      rect.setAttribute('width', String(r.w))
+      rect.setAttribute('height', String(r.h))
+    }
+    const up = (ev: PointerEvent) => {
+      stage.removeEventListener('pointermove', move)
+      stage.removeEventListener('pointerup', up)
+      stage.removeEventListener('pointercancel', up)
+      rect.remove()
+      if (dragged) ed.selectMany(ed.itemsInRect(area(ed.toScene(ev))), e.shiftKey)
+      else if (!e.shiftKey) ed.select(null)
+    }
+    stage.addEventListener('pointermove', move)
+    stage.addEventListener('pointerup', up)
+    stage.addEventListener('pointercancel', up)
+  }
+
+  stage.addEventListener('contextmenu', (e) => {
+    const ed = getEditor()
+    if (!ed) return
+    e.preventDefault()
+    const item = itemAt(document.elementFromPoint(e.clientX, e.clientY))
+    if (item && !ed.selection.has(item.mi)) ed.select(item.mi)
+    if (!item && ed.selection.size) ed.select(null)
+    hooks.contextMenu(e.clientX, e.clientY, ed.toScene(e), !!item)
+  })
 
   // Double-click a bendpoint to remove it, or a wire to add one.
   stage.addEventListener('dblclick', (e) => {

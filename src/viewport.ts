@@ -82,8 +82,16 @@ export class Viewport {
 
   private onWheel(e: WheelEvent) {
     e.preventDefault()
-    // Trackpad pinch arrives as ctrl+wheel with small deltas, so scale it up.
-    this.zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY)
+    if (e.ctrlKey || e.metaKey) {
+      // Pinch arrives as ctrl+wheel with small deltas; a mouse wheel with ⌘/Ctrl has big ones.
+      this.zoomBy(Math.exp(-e.deltaY * (Math.abs(e.deltaY) < 30 ? 0.01 : 0.002)), e.clientX, e.clientY)
+      return
+    }
+    // Scroll pans (Shift turns a vertical wheel into horizontal).
+    const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
+    const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX
+    const dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY
+    this.pan(dx * k, dy * k)
   }
 
   pan(dxPx: number, dyPx: number) {

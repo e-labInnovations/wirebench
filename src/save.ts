@@ -75,6 +75,8 @@ export function serializeSketch(sketch: Sketch, scene: Scene): string {
     setTitle(doc, inst, item.title)
 
     if (item.kind === 'part') {
+      if (item.locked) bb.setAttribute('locked', 'true')
+      else bb.removeAttribute('locked')
       let t = child(geo, 'transform')
       if (item.transform && !isIdentity(item.transform)) {
         if (!t) {

@@ -580,3 +580,41 @@ circle.mark-on, circle.mark-off { stroke: #fff; stroke-width: 0.6; }
 .switch input:checked { background: var(--blue); }
 .switch input:checked::after { transform: translateX(12px); }
 .mark-joint { fill: #fff; stroke: #5b6474; stroke-width: 0.8; pointer-events: none; }
+
+/* ---------- selection + context menu ---------- */
+.box-select { fill: color-mix(in srgb, var(--blue) 10%, transparent); stroke: var(--blue); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+#stage.space-pan, #stage.space-pan .item { cursor: grab; }
+#stage.space-pan.panning, #stage.space-pan.panning .item { cursor: grabbing; }
+.ctx-menu {
+  position: fixed;
+  z-index: 30;
+  min-width: 230px;
+  padding: 4px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow), 0 16px 40px rgb(0 0 0 / 0.18);
+  display: flex;
+  flex-direction: column;
+}
+.ctx-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  font-size: 13px;
+}
+.ctx-menu button .icon, .ctx-icon-space { width: 15px; flex: none; color: var(--muted); }
+.ctx-menu button:hover:not(:disabled), .ctx-menu button:focus-visible { background: var(--blue-soft); outline: none; }
+.ctx-menu button:disabled { color: var(--muted); opacity: 0.5; cursor: default; }
+.ctx-menu button.danger { color: var(--red); }
+.ctx-menu button.danger .icon { color: var(--red); }
+.ctx-label { flex: 1; }
+.ctx-menu kbd { font-size: 10.5px; padding: 2px 4px; }
+.ctx-sep { height: 1px; background: var(--line); margin: 4px 6px; }

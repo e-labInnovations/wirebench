@@ -28,7 +28,12 @@
   ("Curvy wires" swaps the two). `Alt`-drag moves a wire segment. Bendpoints are saved as wire
   pieces joined end to end and curves as `<bezier>`, exactly as Fritzing stores them, and a
   bendpoint over a breadboard hole doesn't plug into it.
-- **Rotate** (`R`, `Shift+R`), **delete**, nudge with arrow keys, **undo/redo**.
+- **Select** with a click, Shift-click, or by dragging a box on empty canvas; `⌘A` selects all.
+  Drag any selected item to move the group.
+- **Rotate** (`R`, `Shift+R`), **flip** (`H`, `V`, where the part allows it), bring to front or
+  send to back, **lock** in place (`⌘L`), **cut/copy/paste/duplicate** (`⌘X/C/V/D`), delete,
+  nudge with arrow keys, **undo/redo**. Right-click for all of these.
+- Scroll or two-finger drag pans; pinch or `⌘`-scroll zooms; Space-drag or middle-drag pans.
 - **Connections** are detected like Fritzing does: green marks connected pins and holes, red marks
   a loose wire end.
 - **Save** as `.fzz`. Only what you changed is rewritten; schematic and PCB views, traces, code
@@ -38,9 +43,11 @@
   works on phones.
 - Custom parts bundled inside a `.fzz` are used before the library, as in Fritzing.
 
-Keyboard: `⌘O` open, `⌘S` save, `⌘Z` / `⇧⌘Z` undo/redo, `⌘K` palette, `R` rotate,
-`Delete` remove, arrows nudge (`Shift` for 1 in), `F` fit, `+` / `-` zoom, `0` 100%,
-`B` parts bin, `I` inspector, `/` search parts, `Esc` clear selection.
+Keyboard: `⌘O` open, `⌘S` save, `⌘Z` / `⇧⌘Z` undo/redo, `⌘K` palette, `⌘A` select all,
+`⌘X` / `⌘C` / `⌘V` / `⌘D` cut, copy, paste, duplicate, `R` / `⇧R` rotate, `H` / `V` flip,
+`⌘L` lock, `⇧⌘]` / `⇧⌘[` front / back, `Delete` remove, arrows nudge (`Shift` for 1 in),
+`F` fit, `+` / `-` zoom, `0` 100%, `B` parts bin, `I` inspector, `/` search parts,
+`Esc` clear selection.
 
 ## Not yet
 
@@ -50,7 +57,7 @@ Keyboard: `⌘O` open, `⌘S` save, `⌘Z` / `⇧⌘Z` undo/redo, `⌘K` palette
 - Schematic and PCB views. New parts are placed there at the breadboard position; Fritzing
   shows them as unrouted until you lay them out.
 - Bending LED and resistor legs by hand, editing part properties (resistance, colour),
-  multi-select, copy and paste.
+  generated parts, labels and notes editing, export.
 - Production build: the parts library is only served by the dev server so far.
 
 ## Development

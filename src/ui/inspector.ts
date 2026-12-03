@@ -24,6 +24,8 @@ export const WIRE_COLORS: [string, string][] = [
 export interface InspectorActions {
   rotate: () => void
   remove: () => void
+  flip: (axis: 'h' | 'v') => void
+  lock: () => void
   wireColor: (hex: string) => void
   addPart: (moduleId: string) => void
   setCurvy: (on: boolean) => void
@@ -167,8 +169,13 @@ export class Inspector {
       ]
       if (editable) {
         const actions = el('div', 'actions-row')
-        actions.append(button('Rotate', 'rotate', this.actions.rotate, { kbd: 'R' }), button('Delete', 'trash', this.actions.remove, { danger: true }))
+        if (!item.locked) actions.append(button('Rotate', 'rotate', this.actions.rotate, { kbd: 'R' }))
+        if (!item.locked && def?.flip.h) actions.append(button('Flip', 'flip', () => this.actions.flip('h'), { kbd: 'H' }))
+        actions.append(button(item.locked ? 'Unlock' : 'Lock', item.locked ? 'unlock' : 'lock', this.actions.lock))
+        actions.append(button('Delete', 'trash', this.actions.remove, { danger: true }))
         body.push(actions)
+        if (item.locked) body.push(el('p', 'muted hint', 'Locked in place. Wires can still be drawn from its pins.'))
+        body.push(el('p', 'muted hint', 'Right-click for more: flip, front and back, copy, duplicate.'))
       }
       this.set('Part', ...body)
     } else if (item.kind === 'wire') {
@@ -234,6 +241,27 @@ export class Inspector {
     } else {
       this.set('Note', el('p', 'lead', item.title), el('p', 'note-body', item.text || 'Empty note'))
     }
+  }
+
+  showMulti(items: Item[], count: number, can: { flipH: boolean; flipV: boolean }) {
+    const parts = items.filter((i) => i.kind === 'part').length
+    const notes = items.filter((i) => i.kind === 'note').length
+    const wires = count - parts - notes
+    const actions = el('div', 'actions-row')
+    actions.append(button('Rotate', 'rotate', this.actions.rotate, { kbd: 'R' }))
+    if (can.flipH) actions.append(button('Flip', 'flip', () => this.actions.flip('h'), { kbd: 'H' }))
+    actions.append(button(`Delete ${count}`, 'trash', this.actions.remove, { danger: true }))
+    this.set(
+      'Selection',
+      el('p', 'lead', `${count} items`),
+      rows([
+        ['Parts', String(parts)],
+        ['Wires', String(wires)],
+        ...(notes ? ([['Notes', String(notes)]] as [string, string][]) : []),
+      ]),
+      actions,
+      el('p', 'muted hint', 'Drag any of them to move the group. Shift-click adds or removes an item.'),
+    )
   }
 
   showLibraryPart(id: string, info: PartInfo, canAdd: boolean) {

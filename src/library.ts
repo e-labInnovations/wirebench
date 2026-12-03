@@ -37,6 +37,8 @@ export interface PartDef {
   /** Layer for each view the part appears in, e.g. breadboardView -> breadboard. */
   viewLayers: Record<string, string>
   connectors: ConnectorDef[]
+  /** Whether Fritzing allows flipping this part in breadboard view. */
+  flip: { h: boolean; v: boolean }
   svg: string
   info: PartInfo
 }
@@ -98,6 +100,11 @@ export function parseFzp(text: string, info: PartInfo, svg: string, file: string
     })
   }
 
+  const bbView = mod.querySelector(':scope > views > breadboardView')
+  const flip = {
+    h: bbView?.getAttribute('fliphorizontal') === 'true',
+    v: bbView?.getAttribute('flipvertical') === 'true',
+  }
   const title = mod.querySelector(':scope > title')?.textContent?.trim() || info.title
   return {
     moduleId,
@@ -107,6 +114,7 @@ export function parseFzp(text: string, info: PartInfo, svg: string, file: string
     file,
     viewLayers,
     connectors,
+    flip,
     svg,
     info,
   }
