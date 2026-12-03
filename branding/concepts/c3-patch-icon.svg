@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Wirebench">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#F3F5F8"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="none" stroke="#C9CFD9" stroke-width="1.5"/>
+  <rect x="15" y="15" width="6" height="6" rx="0.6" fill="#1A1F2B"/><rect x="15" y="29" width="6" height="6" rx="0.6" fill="#1A1F2B"/><rect x="15" y="43" width="6" height="6" rx="0.6" fill="#1A1F2B"/><rect x="29" y="15" width="6" height="6" rx="0.6" fill="#1A1F2B"/><rect x="29" y="29" width="6" height="6" rx="0.6" fill="#1A1F2B"/><rect x="29" y="43" width="6" height="6" rx="0.6" fill="#1A1F2B"/><rect x="43" y="15" width="6" height="6" rx="0.6" fill="#1A1F2B"/><rect x="43" y="29" width="6" height="6" rx="0.6" fill="#1A1F2B"/><rect x="43" y="43" width="6" height="6" rx="0.6" fill="#1A1F2B"/>
+  <path d="M18 18V32H46" fill="none" stroke="#2B5BD7" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 46H46V32" fill="none" stroke="#D33A3A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="15" y="15" width="6" height="6" rx="1" fill="#1A1F2B"/>
+  <rect x="29" y="43" width="6" height="6" rx="1" fill="#1A1F2B"/>
+</svg>

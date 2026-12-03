@@ -1,4 +1,9 @@
-<h1 align="center">Wirebench</h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/logo-dark.svg">
+    <img src="branding/logo-light.svg" alt="Wirebench" height="64">
+  </picture>
+</p>
 
 <p align="center">
   Fritzing-compatible electronics design in your browser.<br>
@@ -42,6 +47,12 @@ npm run dev
 
 `npm run check:sketches` reports how many breadboard parts in the example sketches resolve
 to an SVG in the library (98.8% at the moment; the rest are generated parts and notes).
+
+## Branding
+
+Logo, app icons (32, 180, 192, 512 px) and a 1280×640 social preview live in
+[`branding/`](branding/). The mark is a jumper wire bent into a W between a blue and a red
+power rail. Earlier concepts are in `branding/concepts/`.
 
 ## Credits
 

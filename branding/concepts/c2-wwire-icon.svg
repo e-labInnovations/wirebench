@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Wirebench">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#1A1F2B"/>
+  <rect x="12" y="9.5" width="40" height="3.5" rx="1.75" fill="#7A9CFF"/>
+  <rect x="12" y="51" width="40" height="3.5" rx="1.75" fill="#FF6B6B"/>
+  <path d="M15 20L23.5 43L32 25L40.5 43L49 20" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

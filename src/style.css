@@ -150,12 +150,7 @@ kbd {
   letter-spacing: -0.01em;
   margin-right: 6px;
 }
-.logo { width: 26px; height: 26px; }
-.logo-body { fill: var(--surface); stroke: var(--ink); stroke-width: 2; }
-.logo-rail-blue { stroke: var(--blue); stroke-width: 2; stroke-linecap: round; }
-.logo-rail-red { stroke: var(--red); stroke-width: 2; stroke-linecap: round; }
-.logo-wire { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; }
-.logo-pin { fill: var(--ink); }
+.logo { width: 28px; height: 28px; }
 .actions { display: flex; gap: 8px; }
 
 .views {
