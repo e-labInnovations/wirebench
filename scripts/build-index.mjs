@@ -65,7 +65,14 @@ for (const { bin, fzpDir, svgRoots } of bins) {
     }
 
     const props = {}
-    for (const p of mod.properties?.property ?? []) props[String(p.name).toLowerCase()] = text(p)
+    // Original-case name -> value, for the inspector's property pickers.
+    const shown = {}
+    for (const p of mod.properties?.property ?? []) {
+      const name = String(p.name ?? '').trim()
+      if (!name) continue
+      props[name.toLowerCase()] = text(p)
+      if (name.toLowerCase() !== 'family' && text(p).length <= 60) shown[name] = text(p)
+    }
 
     const views = mod.views ?? {}
     const resolve = (image) => {
@@ -96,6 +103,7 @@ for (const { bin, fzpDir, svgRoots } of bins) {
       bb: bb ?? null,
       icon: resolve(views.iconView?.layers?.image) ?? null,
       ...(legIds.length ? { legIds } : {}),
+      ...(Object.keys(shown).length ? { props: shown } : {}),
     }
   }
 }
@@ -104,8 +112,31 @@ const examples = existsSync(SKETCHES)
   ? readdirSync(SKETCHES).filter((f) => f.endsWith('.fzz')).sort()
   : []
 
+// Fritzing's per-module property pickers (LED colours, capacitance...), from properties.xml.
+const propsXml = 'vendor/fritzing-app/resources/properties.xml'
+const propDefs = []
+if (existsSync(propsXml)) {
+  const px = new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: '',
+    isArray: (n) => ['property', 'suffix', 'menuItem'].includes(n),
+  })
+  for (const p of px.parse(readFileSync(propsXml, 'utf8')).properties?.property ?? []) {
+    propDefs.push({
+      name: p.name,
+      suffixes: (p.suffix ?? []).map((x) => x.suffix),
+      symbol: p.symbol ?? '',
+      numeric: p.numeric === 'yes',
+      editable: p.editable === 'yes',
+      defaultValue: p.defaultValue ?? '',
+      values: (p.menuItem ?? []).map((m) => (m.adjunct ? { value: m.value, adjunct: m.adjunct } : { value: m.value })),
+    })
+  }
+}
+
 mkdirSync(OUT, { recursive: true })
+writeFileSync(`${OUT}/properties.json`, JSON.stringify(propDefs))
 writeFileSync(`${OUT}/parts.json`, JSON.stringify(parts))
 writeFileSync(`${OUT}/examples.json`, JSON.stringify(examples.map((f) => `fritzing-app/sketches/core/${f}`)))
 
-console.log(`parts indexed: ${Object.keys(parts).length}`, stats, `examples: ${examples.length}`)
+console.log(`parts indexed: ${Object.keys(parts).length}`, stats, `examples: ${examples.length}`, `property pickers: ${propDefs.length}`)

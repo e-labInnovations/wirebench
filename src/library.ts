@@ -12,6 +12,8 @@ export interface PartInfo {
   bb: string | null
   icon: string | null
   legIds?: string[]
+  /** The part's properties from its .fzp (name as written -> value), without family. */
+  props?: Record<string, string>
 }
 
 export interface ConnectorDef {

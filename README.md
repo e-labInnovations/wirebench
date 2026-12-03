@@ -34,6 +34,10 @@
   send to back, **lock** in place (`⌘L`), **cut/copy/paste/duplicate** (`⌘X/C/V/D`), delete,
   nudge with arrow keys, **undo/redo**. Right-click for all of these.
 - Scroll or two-finger drag pans; pinch or `⌘`-scroll zooms; Space-drag or middle-drag pans.
+- **Part properties** as in Fritzing's inspector: pick a colour, package, tolerance and so on.
+  Values from Fritzing's `properties.xml` are stored on the part (an LED is repainted in its new
+  colour); other choices swap to the matching part in the same family, keeping position,
+  rotation and label. Resistors take any value (`4k7`, `1M`) and their colour bands follow.
 - **Connections** are detected like Fritzing does: green marks connected pins and holes, red marks
   a loose wire end.
 - **Save** as `.fzz`. Only what you changed is rewritten; schematic and PCB views, traces, code
@@ -56,8 +60,8 @@ Keyboard: `⌘O` open, `⌘S` save, `⌘Z` / `⇧⌘Z` undo/redo, `⌘K` palette
   lists anything that was not drawn.
 - Schematic and PCB views. New parts are placed there at the breadboard position; Fritzing
   shows them as unrouted until you lay them out.
-- Bending LED and resistor legs by hand, editing part properties (resistance, colour),
-  generated parts, labels and notes editing, export.
+- Bending LED and resistor legs by hand, generated parts (pin headers, DIP ICs), label and
+  note editing, export.
 - Production build: the parts library is only served by the dev server so far.
 
 ## Development

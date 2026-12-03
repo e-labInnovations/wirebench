@@ -4,6 +4,7 @@ import type { Item, Sketch, WireItem } from '../sketch'
 import type { Skipped } from '../scene'
 import { DPI } from '../partsvg'
 import { icon, type IconName } from './icons'
+import { E12, formatOhms, parseOhms, type PropOption } from '../props'
 
 const inches = (px: number) => `${(px / DPI).toFixed(2)} in`
 
@@ -26,9 +27,30 @@ export interface InspectorActions {
   remove: () => void
   flip: (axis: 'h' | 'v') => void
   lock: () => void
+  /** A property picker changed: swap to the matching part in the family. */
+  pickProp: (name: string, value: string) => void
+  /** Set an instance property directly (resistance). */
+  setProp: (name: string, value: string) => void
   wireColor: (hex: string) => void
   addPart: (moduleId: string) => void
   setCurvy: (on: boolean) => void
+}
+
+export interface FritzingProp {
+  name: string
+  current: string
+  /** [stored value, label] */
+  values: [string, string][]
+  /** Free text allowed (with the menu as suggestions). */
+  editable: boolean
+}
+
+export interface PartContext {
+  options: PropOption[]
+  /** Pickers from Fritzing's properties.xml; stored on the instance. */
+  fritzing: FritzingProp[]
+  /** Resistors: current resistance, editable to any value. */
+  resistance?: string
 }
 
 export interface WireContext {
@@ -150,14 +172,14 @@ export class Inspector {
     return box
   }
 
-  showItem(item: Item, def: PartDef | undefined, editable: boolean, wire?: WireContext) {
+  showItem(item: Item, def: PartDef | undefined, editable: boolean, wire?: WireContext, part?: PartContext) {
     if (item.kind === 'part') {
       const t = item.transform
       const deg = t ? Math.round((Math.atan2(t[1], t[0]) * 180) / Math.PI + 360) % 360 : 0
       const linked = [...item.links.values()].filter((l) => l.length).length
       const body: Node[] = [
         preview(def?.info.bb ?? null),
-        el('p', 'lead', def?.title ?? item.moduleIdRef),
+        el('p', 'lead', part?.resistance ? `${part.resistance} Resistor` : (def?.title ?? item.moduleIdRef)),
         rows([
           ['Label', item.title],
           ['Family', def?.family || '—'],
@@ -167,6 +189,7 @@ export class Inspector {
           ['Module', el('code', undefined, item.moduleIdRef)],
         ]),
       ]
+      if (editable && part && (part.options.length || part.fritzing.length || part.resistance != null)) body.push(this.propsForm(part))
       if (editable) {
         const actions = el('div', 'actions-row')
         if (!item.locked) actions.append(button('Rotate', 'rotate', this.actions.rotate, { kbd: 'R' }))
@@ -241,6 +264,83 @@ export class Inspector {
     } else {
       this.set('Note', el('p', 'lead', item.title), el('p', 'note-body', item.text || 'Empty note'))
     }
+  }
+
+  private propsForm(part: PartContext) {
+    const box = el('section', 'prop-form')
+    box.append(el('h3', undefined, 'Properties'))
+    if (part.resistance != null) {
+      const id = 'prop-resistance'
+      const label = el('label', 'prop-row')
+      label.htmlFor = id
+      label.append(el('span', undefined, 'Resistance'))
+      const input = el('input', 'prop-input')
+      input.id = id
+      input.value = part.resistance
+      input.setAttribute('list', 'e12-values')
+      input.spellcheck = false
+      input.addEventListener('focus', () => input.select())
+      const list = el('datalist')
+      list.id = 'e12-values'
+      for (const v of E12) list.append(Object.assign(el('option'), { value: v }))
+      const err = el('p', 'prop-error')
+      err.hidden = true
+      const commit = () => {
+        const ohms = parseOhms(input.value)
+        if (ohms == null) {
+          err.textContent = 'Use a value like 220, 4.7k or 1M.'
+          err.hidden = false
+          return
+        }
+        err.hidden = true
+        const v = formatOhms(ohms)
+        if (v !== part.resistance) this.actions.setProp('resistance', v)
+      }
+      input.addEventListener('change', commit)
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') input.blur()
+      })
+      label.append(input)
+      box.append(label, list, err)
+    }
+    const own = new Set(part.fritzing.map((f) => f.name.toLowerCase()))
+    for (const f of part.fritzing) {
+      const label = el('label', 'prop-row')
+      label.append(el('span', undefined, f.name.charAt(0).toUpperCase() + f.name.slice(1)))
+      if (f.editable) {
+        const input = el('input', 'prop-input')
+        input.value = f.current
+        const listId = `list-${f.name.replace(/\W/g, '-')}`
+        input.setAttribute('list', listId)
+        const list = el('datalist')
+        list.id = listId
+        for (const [, lab] of f.values) list.append(Object.assign(el('option'), { value: lab }))
+        input.addEventListener('focus', () => input.select())
+        input.addEventListener('change', () => input.value.trim() && this.actions.setProp(f.name, input.value.trim()))
+        input.addEventListener('keydown', (e) => e.key === 'Enter' && input.blur())
+        label.append(input, list)
+      } else {
+        const select = el('select', 'prop-input')
+        const vals = f.values.some(([v]) => v === f.current) ? f.values : [[f.current, f.current] as [string, string], ...f.values]
+        for (const [v, lab] of vals) select.append(new Option(lab, v, false, v === f.current))
+        select.addEventListener('change', () => this.actions.setProp(f.name, select.value))
+        label.append(select)
+      }
+      box.append(label)
+    }
+    for (const opt of part.options) {
+      if (own.has(opt.name.toLowerCase())) continue
+      if (part.resistance != null && opt.name.toLowerCase() === 'resistance') continue
+      const label = el('label', 'prop-row')
+      label.append(el('span', undefined, opt.name.charAt(0).toUpperCase() + opt.name.slice(1)))
+      const select = el('select', 'prop-input')
+      const values = opt.values.includes(opt.current) ? opt.values : [opt.current, ...opt.values]
+      for (const v of values) select.append(new Option(v, v, false, v === opt.current))
+      select.addEventListener('change', () => this.actions.pickProp(opt.name, select.value))
+      label.append(select)
+      box.append(label)
+    }
+    return box
   }
 
   showMulti(items: Item[], count: number, can: { flipH: boolean; flipV: boolean }) {

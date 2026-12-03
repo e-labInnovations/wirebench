@@ -37,6 +37,8 @@ export interface PartItem extends Base {
   legs: Leg[]
   /** Fritzing's "Lock Part": can't be moved. */
   locked?: boolean
+  /** Instance properties (<property name value/>), by lower-case name. */
+  props: Map<string, { name: string; value: string }>
   /** Breadboard-view connections, by own connector id. */
   links: Map<string, Link[]>
 }
@@ -204,7 +206,15 @@ export function parseSketch(text: string, name: string, bundled: Sketch['bundled
       })
     }
 
-    items.push({ kind: 'part', ...base, moduleIdRef, transform, legs, links: readLinks(bb), locked: bb.getAttribute('locked') === 'true' })
+    const props = new Map<string, { name: string; value: string }>()
+    for (const pr of children(inst, 'property')) {
+      const name = pr.getAttribute('name')
+      if (name) props.set(name.toLowerCase(), { name, value: pr.getAttribute('value') ?? '' })
+    }
+    items.push({
+      kind: 'part', ...base, moduleIdRef, transform, legs, props,
+      links: readLinks(bb), locked: bb.getAttribute('locked') === 'true',
+    })
   }
 
   items.sort((a, b) => a.z - b.z)

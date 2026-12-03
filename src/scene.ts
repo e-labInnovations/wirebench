@@ -3,6 +3,7 @@
 import type { Item, NoteItem, PartItem, Sketch, WireItem, Leg } from './sketch'
 import { resolvePart, type PartDef } from './library'
 import { preparePartSvg, svgEl, type LegStyle } from './partsvg'
+import { isResistor, ledColor, paintColorParts, paintResistor, parseOhms } from './props'
 import { apply, center, mapRect, partMatrix, wireEnds, WIRE_END_IDS, type Rect } from './geometry'
 import type { Point } from './sketch'
 
@@ -128,6 +129,12 @@ export class Scene {
     const g = svgEl('g', { class: 'item part', transform: partMatrixAttr(item) })
     g.dataset.prefix = prefix
     g.append(el)
+    if (isResistor(def.moduleId)) {
+      const ohms = parseOhms(item.props.get('resistance')?.value ?? def.info.props?.Resistance ?? '220')
+      if (ohms) paintResistor(el, prefix, ohms)
+    }
+    const color = ledColor(def.moduleId, item.props.get('color')?.value)
+    if (color) paintColorParts(el, prefix, color)
     if (!this.geometry.has(def.moduleId)) {
       this.geometry.set(def.moduleId, { width, height, rects: new Map(), legStyles })
     }

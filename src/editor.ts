@@ -11,6 +11,7 @@ import {
 } from './geometry'
 import { preparePartSvg, svgEl, DPI } from './partsvg'
 import { store } from './ui/store'
+import { xmlPropsFor } from './props'
 
 const GRID = DPI * 0.1
 const SNAP = 7
@@ -37,7 +38,11 @@ function cloneItem(i: Item): Item {
     return { ...i, pos, links, p1: { ...i.p1 }, p2: { ...i.p2 }, cp: i.cp ? [{ ...i.cp[0] }, { ...i.cp[1] }] : undefined }
   }
   const legs: Leg[] = i.legs.map((l) => ({ ...l, origin: { ...l.origin }, points: l.points.map((p) => ({ ...p })) }))
-  return { ...i, pos, links, legs, transform: i.transform ? [...i.transform] as PartItem['transform'] : undefined }
+  return {
+    ...i, pos, links, legs,
+    transform: i.transform ? [...i.transform] as PartItem['transform'] : undefined,
+    props: new Map([...i.props].map(([k, v]) => [k, { ...v }])),
+  }
 }
 
 /** What Copy puts on the clipboard: items plus the part definitions they need. */
@@ -321,6 +326,7 @@ export class Editor {
       moduleIdRef: def.moduleId,
       legs: this.scene.defaultLegs(def),
       links: new Map(),
+      props: new Map(),
     }
     this.sketch.items.push(item)
     this.touched.add(item.mi)
@@ -562,6 +568,41 @@ export class Editor {
 
   async duplicate() {
     if (this.copy()) await this.paste()
+  }
+
+  /**
+   * Swap a part for another from its family (Fritzing's property pickers do this).
+   * Position, rotation, label and lock stay, and so do instance properties the new part also
+   * has (an LED keeps its colour when its package changes).
+   */
+  async swapPart(mi: number, moduleId: string) {
+    const it = this.item(mi)
+    if (it?.kind !== 'part' || it.moduleIdRef === moduleId) return false
+    const def = await resolvePart(moduleId, this.sketch)
+    if (!def) return false
+    this.checkpoint()
+    it.moduleIdRef = moduleId
+    it.legs = this.scene.defaultLegs(def)
+    const keep = new Set(xmlPropsFor(moduleId).map((d) => d.name.toLowerCase()))
+    it.props = new Map([...it.props].filter(([k]) => keep.has(k)))
+    this.touched.add(mi)
+    this.scene.draw(it)
+    this.resnap([it])
+    this.select(mi)
+    this.committed()
+    return true
+  }
+
+  /** Set an instance property (e.g. a resistor's resistance) and redraw. */
+  setProp(mi: number, name: string, value: string) {
+    const it = this.item(mi)
+    if (it?.kind !== 'part') return
+    this.checkpoint()
+    it.props.set(name.toLowerCase(), { name, value })
+    this.touched.add(mi)
+    this.scene.draw(it)
+    this.select(mi)
+    this.committed()
   }
 
   /** Recolour the selected wire, all of its pieces. */

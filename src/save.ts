@@ -75,6 +75,14 @@ export function serializeSketch(sketch: Sketch, scene: Scene): string {
     setTitle(doc, inst, item.title)
 
     if (item.kind === 'part') {
+      const def = scene.def(item)!
+      if (inst.getAttribute('moduleIdRef') !== item.moduleIdRef) {
+        // Swapped for another part: new module, and the layers it uses in each view.
+        inst.setAttribute('moduleIdRef', item.moduleIdRef)
+        inst.setAttribute('path', def.file)
+        for (const [view, layer] of Object.entries(def.viewLayers)) child(views, view)?.setAttribute('layer', layer)
+      }
+      writeProps(doc, inst, item)
       if (item.locked) bb.setAttribute('locked', 'true')
       else bb.removeAttribute('locked')
       let t = child(geo, 'transform')
@@ -97,6 +105,19 @@ export function serializeSketch(sketch: Sketch, scene: Scene): string {
 
   const text = new XMLSerializer().serializeToString(doc)
   return text.startsWith('<?xml') ? text : `<?xml version="1.0" encoding="UTF-8"?>\n${text}`
+}
+
+/** Instance properties go just before <title>, as Fritzing writes them. */
+function writeProps(doc: XMLDocument, inst: Element, item: PartItem) {
+  for (const p of Array.from(inst.children).filter((c) => c.tagName === 'property')) p.remove()
+  const title = child(inst, 'title')
+  for (const { name, value } of item.props.values()) {
+    const p = doc.createElement('property')
+    p.setAttribute('name', name)
+    p.setAttribute('value', value)
+    if (title) title.before(p)
+    else inst.append(p)
+  }
 }
 
 function isIdentity(t: number[]) {

@@ -15,6 +15,8 @@ import { PartsBin, PART_MIME } from './ui/partsbin'
 import { Inspector } from './ui/inspector'
 import { store } from './ui/store'
 import { openMenu, type MenuEntry } from './ui/menu'
+import { bestSwap, displayValue, isResistor, loadPropDefs, propOptions, xmlPropsFor } from './props'
+import type { PartInfo } from './library'
 
 hydrateIcons()
 initTheme()
@@ -35,6 +37,17 @@ const STARTER_BREADBOARD = '0152b316-ca6e-11ee-a6fa-8be78db221f8BreadboardModule
 // ---------- state ----------
 const scene = new Scene(layer)
 let editor: Editor | null = null
+let partIndex: Record<string, PartInfo> | null = null
+
+/** A property picker changed: swap the selected part for the family member that matches. */
+async function pickProp(name: string, value: string) {
+  const ed = editor
+  const it = ed?.item(ed.selected)
+  if (!ed || it?.kind !== 'part' || !partIndex) return
+  const target = bestSwap(partIndex, it.moduleIdRef, name, value)
+  if (!target) return toast(`No part in this family has ${name} “${value}”.`)
+  if (target !== it.moduleIdRef && !(await ed.swapPart(it.mi, target))) toast('That part couldn’t be loaded.')
+}
 
 // ---------- canvas ----------
 const zoomLevel = $('zoom-level')
@@ -119,6 +132,10 @@ const inspector = new Inspector($('inspector'), {
   rotate: () => editor?.rotateSelected(),
   remove: () => editor?.deleteSelected(),
   flip: (axis) => editor?.flipSelected(axis),
+  pickProp: (name, value) => pickProp(name, value),
+  setProp: (name, value) => {
+    if (editor?.selected != null) editor.setProp(editor.selected, name, value)
+  },
   lock: () => editor?.toggleLock(),
   wireColor: (hex) => editor?.setWireColor(hex),
   addPart: (id) => addPartAtCentre(id),
@@ -148,6 +165,23 @@ function showSelection(mi: number | null) {
     item.kind === 'part' ? scene.def(item) : undefined,
     scene.editable(item),
     item.kind === 'wire' ? { chain: ed.chainOf(item), curvy: ed.curvy } : undefined,
+    item.kind === 'part' && partIndex
+      ? {
+          options: propOptions(partIndex, item.moduleIdRef, new Map([...item.props].map(([k, v]) => [k, v.value]))),
+          fritzing: xmlPropsFor(item.moduleIdRef).map((d) => {
+            const fzp = Object.entries(partIndex![item.moduleIdRef]?.props ?? {}).find(([k]) => k.toLowerCase() === d.name.toLowerCase())?.[1]
+            return {
+              name: d.name,
+              current: item.props.get(d.name.toLowerCase())?.value ?? fzp ?? displayValue(d, d.defaultValue),
+              values: d.values.map((v) => [displayValue(d, v.value), displayValue(d, v.value)] as [string, string]),
+              editable: d.editable,
+            }
+          }),
+          resistance: isResistor(item.moduleIdRef)
+            ? (item.props.get('resistance')?.value ?? `${partIndex[item.moduleIdRef]?.props?.Resistance ?? '220'}Ω`)
+            : undefined,
+        }
+      : undefined,
   )
   placeSelection()
 }
@@ -476,8 +510,9 @@ function toast(text: string) {
 // ---------- boot ----------
 const QUICK = ['Button', 'AnalogInputPot', 'Shift_Register', 'Melody']
 
-Promise.all([loadIndex(), loadExamples()])
+Promise.all([loadIndex(), loadExamples(), loadPropDefs()])
   .then(([index, examples]) => {
+    partIndex = index
     bin.setParts(index)
     palette.setCommands([
       ...baseCommands(),
