@@ -1,6 +1,10 @@
-// Reads a Fritzing sketch (.fzz zip or bare .fz XML) into a plain model.
-// Only the breadboard view is modelled for now.
+// Reads a Fritzing sketch (.fzz zip or bare .fz XML) into an editable model.
+//
+// Only breadboard-view items are modelled. The original XML document is kept as is,
+// so everything we don't edit (schematic and PCB views, traces, code, properties)
+// is written back untouched when saving (see save.ts).
 import JSZip from 'jszip'
+import type { PartDef } from './library'
 
 export type Matrix = [number, number, number, number, number, number]
 export interface Point { x: number; y: number }
@@ -13,21 +17,30 @@ export interface Leg {
   points: Point[]
 }
 
-export interface PartItem {
-  kind: 'part'
-  moduleIdRef: string
+/** A connection from one of an item's connectors to another item's connector. */
+export interface Link { mi: number; cid: string }
+
+interface Base {
+  /** Fritzing's modelIndex: the item's id within the sketch. */
+  mi: number
   title: string
   z: number
   pos: Point
-  transform?: Matrix
-  legs: Leg[]
+  /** The <instance> element this item was read from; absent for new items. */
+  el?: Element
 }
 
-export interface WireItem {
+export interface PartItem extends Base {
+  kind: 'part'
+  moduleIdRef: string
+  transform?: Matrix
+  legs: Leg[]
+  /** Breadboard-view connections, by own connector id. */
+  links: Map<string, Link[]>
+}
+
+export interface WireItem extends Base {
   kind: 'wire'
-  title: string
-  z: number
-  pos: Point
   p1: Point
   p2: Point
   /** Bezier control points, when the wire is curved. */
@@ -35,13 +48,11 @@ export interface WireItem {
   color: string
   /** Wire width in px (Fritzing stores mils). */
   width: number
+  links: Map<string, Link[]>
 }
 
-export interface NoteItem {
+export interface NoteItem extends Base {
   kind: 'note'
-  title: string
-  z: number
-  pos: Point
   width: number
   height: number
   text: string
@@ -53,8 +64,14 @@ export interface Sketch {
   name: string
   fritzingVersion: string
   items: Item[]
+  /** The sketch XML as read. Never mutated; save.ts works on a copy. */
+  xml: XMLDocument
   /** Files bundled in the .fzz besides the sketch (custom parts, code). */
   bundled: Map<string, JSZip.JSZipObject>
+  /** Part definitions resolved for this sketch, by moduleId. */
+  defs: Map<string, PartDef>
+  /** modelIndexes of items read from the file and since deleted. */
+  removed: Set<number>
 }
 
 // ViewGeometry::WireFlag values from fritzing-app.
@@ -62,16 +79,17 @@ const PCB_TRACE = 4
 const RATSNEST = 16
 const SCHEMATIC_TRACE = 128
 const NOT_BREADBOARD = PCB_TRACE | RATSNEST | SCHEMATIC_TRACE
+export const NORMAL_WIRE_FLAG = 64
 
-const num = (el: Element | null | undefined, attr: string, fallback = 0) => {
+export const num = (el: Element | null | undefined, attr: string, fallback = 0) => {
   const v = el?.getAttribute(attr)
   return v == null || v === '' ? fallback : Number(v)
 }
 
-const child = (el: Element | null | undefined, tag: string) =>
+export const child = (el: Element | null | undefined, tag: string) =>
   el ? (Array.from(el.children).find((c) => c.tagName === tag) ?? null) : null
 
-const children = (el: Element | null | undefined, tag: string) =>
+export const children = (el: Element | null | undefined, tag: string) =>
   el ? Array.from(el.children).filter((c) => c.tagName === tag) : []
 
 export async function loadSketchFile(file: Blob, name: string): Promise<Sketch> {
@@ -83,7 +101,7 @@ export async function loadSketchFile(file: Blob, name: string): Promise<Sketch> 
 
   const zip = await JSZip.loadAsync(bytes)
   const fzName = Object.keys(zip.files).find((n) => n.toLowerCase().endsWith('.fz'))
-  if (!fzName) throw new Error('No .fz sketch inside this .fzz')
+  if (!fzName) throw new Error('There is no .fz sketch inside this .fzz file.')
   const bundled = new Map<string, JSZip.JSZipObject>()
   zip.forEach((path, f) => {
     if (path !== fzName && !f.dir) bundled.set(path, f)
@@ -91,11 +109,38 @@ export async function loadSketchFile(file: Blob, name: string): Promise<Sketch> 
   return parseSketch(await zip.file(fzName)!.async('string'), name, bundled)
 }
 
-export function parseSketch(xml: string, name: string, bundled: Sketch['bundled']): Sketch {
-  const doc = new DOMParser().parseFromString(xml, 'application/xml')
-  const err = doc.querySelector('parsererror')
-  if (err) throw new Error(`Sketch XML is not valid: ${err.textContent?.slice(0, 200)}`)
-  const root = doc.documentElement
+const EMPTY_SKETCH = `<?xml version="1.0" encoding="UTF-8"?>
+<module fritzingVersion="1.0.6">
+    <views>
+        <view name="breadboardView" backgroundColor="#ffffff" gridSize="0.1in" showGrid="1" alignToGrid="1" viewFromBelow="0"/>
+        <view name="schematicView" backgroundColor="#ffffff" gridSize="0.3in" showGrid="1" alignToGrid="1" viewFromBelow="0"/>
+        <view name="pcbView" backgroundColor="#333333" gridSize="0.05in" showGrid="1" alignToGrid="1" viewFromBelow="0"/>
+    </views>
+    <instances/>
+</module>
+`
+
+export function emptySketch(name = 'Untitled.fzz'): Sketch {
+  return parseSketch(EMPTY_SKETCH, name, new Map())
+}
+
+function readLinks(view: Element | null): Map<string, Link[]> {
+  const links = new Map<string, Link[]>()
+  for (const c of children(child(view, 'connectors'), 'connector')) {
+    const list = children(child(c, 'connects'), 'connect').map((x) => ({
+      mi: num(x, 'modelIndex'),
+      cid: x.getAttribute('connectorId') ?? '',
+    }))
+    if (list.length) links.set(c.getAttribute('connectorId') ?? '', list)
+  }
+  return links
+}
+
+export function parseSketch(text: string, name: string, bundled: Sketch['bundled']): Sketch {
+  const xml = new DOMParser().parseFromString(text, 'application/xml')
+  const err = xml.querySelector('parsererror')
+  if (err) throw new Error(`The sketch XML is damaged: ${err.textContent?.slice(0, 160)}`)
+  const root = xml.documentElement
 
   const items: Item[] = []
   for (const inst of children(child(root, 'instances'), 'instance')) {
@@ -104,9 +149,13 @@ export function parseSketch(xml: string, name: string, bundled: Sketch['bundled'
     if (!bb || !geo) continue // not on the breadboard view
 
     const moduleIdRef = inst.getAttribute('moduleIdRef') ?? ''
-    const title = child(inst, 'title')?.textContent ?? ''
-    const z = num(geo, 'z')
-    const pos = { x: num(geo, 'x'), y: num(geo, 'y') }
+    const base = {
+      mi: num(inst, 'modelIndex'),
+      title: child(inst, 'title')?.textContent ?? '',
+      z: num(geo, 'z'),
+      pos: { x: num(geo, 'x'), y: num(geo, 'y') },
+      el: inst,
+    }
 
     if (moduleIdRef === 'WireModuleID') {
       // Every wire carries geometry for every view; the flags say which view it belongs to.
@@ -117,14 +166,13 @@ export function parseSketch(xml: string, name: string, bundled: Sketch['bundled'
       const cp1 = child(bez, 'cp1')
       items.push({
         kind: 'wire',
-        title,
-        z,
-        pos,
+        ...base,
         p1: { x: num(geo, 'x1'), y: num(geo, 'y1') },
         p2: { x: num(geo, 'x2'), y: num(geo, 'y2') },
         cp: cp0 && cp1 ? [{ x: num(cp0, 'x'), y: num(cp0, 'y') }, { x: num(cp1, 'x'), y: num(cp1, 'y') }] : undefined,
         color: extras?.getAttribute('color') ?? '#418dd9',
         width: (num(extras, 'mils', 22.2222) / 1000) * 90,
+        links: readLinks(bb),
       })
       continue
     }
@@ -133,7 +181,7 @@ export function parseSketch(xml: string, name: string, bundled: Sketch['bundled'
       // Note text is Qt rich-text HTML. Keep only its plain text.
       const html = child(inst, 'text')?.textContent ?? ''
       const text = new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() ?? ''
-      items.push({ kind: 'note', title, z, pos, width: num(geo, 'width', 200), height: num(geo, 'height', 100), text })
+      items.push({ kind: 'note', ...base, width: num(geo, 'width', 200), height: num(geo, 'height', 100), text })
       continue
     }
 
@@ -154,9 +202,14 @@ export function parseSketch(xml: string, name: string, bundled: Sketch['bundled'
       })
     }
 
-    items.push({ kind: 'part', moduleIdRef, title, z, pos, transform, legs })
+    items.push({ kind: 'part', ...base, moduleIdRef, transform, legs, links: readLinks(bb) })
   }
 
   items.sort((a, b) => a.z - b.z)
-  return { name, fritzingVersion: root.getAttribute('fritzingVersion') ?? '', items, bundled }
+  return { name, fritzingVersion: root.getAttribute('fritzingVersion') ?? '', items, xml, bundled, defs: new Map(), removed: new Set() }
+}
+
+/** Every modelIndex in the file, including items we don't model (schematic traces etc.). */
+export function allModelIndexes(s: Sketch): number[] {
+  return Array.from(s.xml.querySelectorAll('instances > instance')).map((i) => num(i, 'modelIndex'))
 }

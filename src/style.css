@@ -498,6 +498,9 @@ kbd {
 .toast .icon { color: var(--red); }
 
 /* ---------- small screens ---------- */
+@media (max-width: 1280px) {
+  #palette-btn .label, #palette-btn kbd { display: none; }
+}
 @media (max-width: 1100px) {
   .btn .label { display: none; }
   .btn kbd { display: none; }
@@ -534,3 +537,39 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .workspace, .panel { transition: none; }
 }
+
+/* ---------- editing ---------- */
+.bar-sep { width: 1px; height: 20px; background: var(--line); margin: 0 2px; align-self: center; }
+.btn:disabled, .icon-btn:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
+.btn.danger { color: var(--red); }
+.btn.danger:hover { border-color: var(--red); }
+.btn kbd { margin-left: 2px; }
+
+#stage.over-connector, #stage.over-connector .item { cursor: crosshair; }
+#stage.dragging, #stage.dragging .item { cursor: grabbing; }
+#stage.dragging .item:hover { filter: none; }
+.mark-on { fill: #2fbf5b; fill-opacity: 0.85; pointer-events: none; }
+.mark-off { fill: #e5484d; pointer-events: none; }
+circle.mark-on, circle.mark-off { stroke: #fff; stroke-width: 0.6; }
+.hover-ring { fill: color-mix(in srgb, var(--blue) 18%, transparent); stroke: var(--blue); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+#hover, #marks, #overlay { pointer-events: none; }
+
+.actions-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.field-label { font-size: 13px; color: var(--muted); margin: 0 0 -4px !important; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatch-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--c);
+  cursor: pointer;
+  padding: 0;
+}
+.swatch-btn[aria-checked='true'] { outline: 2px solid var(--blue); outline-offset: 2px; }
+.howto { border-top: 1px solid var(--line); padding-top: 12px; }
+.howto h3 { margin: 0 0 8px; font-size: 13px; }
+.howto ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 12.5px; }
+.howto li { display: flex; justify-content: space-between; gap: 10px; }
+.tile { cursor: grab; }
+#stage.over-connector .item:hover { filter: none; }

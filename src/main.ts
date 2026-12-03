@@ -1,14 +1,17 @@
 import '@fontsource-variable/instrument-sans'
 import './style.css'
 import { loadExamples, loadIndex, VENDOR } from './library'
-import { loadSketchFile, type Sketch } from './sketch'
-import { renderBreadboard, type RenderResult } from './render'
+import { emptySketch, loadSketchFile, type Sketch } from './sketch'
+import { Scene } from './scene'
+import { Editor } from './editor'
+import { attachInteractions } from './interact'
+import { saveSketch, serializeSketch } from './save'
 import { Viewport } from './viewport'
 import { DPI } from './partsvg'
 import { hydrateIcons, icon } from './ui/icons'
 import { initTheme, applyTheme } from './ui/theme'
 import { Palette, type Command } from './ui/palette'
-import { PartsBin } from './ui/partsbin'
+import { PartsBin, PART_MIME } from './ui/partsbin'
 import { Inspector } from './ui/inspector'
 import { store } from './ui/store'
 
@@ -25,10 +28,12 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 const MOD = isMac ? '⌘' : 'Ctrl+'
 for (const k of document.querySelectorAll('.mod-k')) k.textContent = `${MOD}K`
 
+/** The half-size breadboard that new sketches start with (Fritzing's default). */
+const STARTER_BREADBOARD = '0152b316-ca6e-11ee-a6fa-8be78db221f8BreadboardModuleID'
+
 // ---------- state ----------
-let sketch: Sketch | null = null
-let result: RenderResult | null = null
-let selected: number | null = null
+const scene = new Scene(layer)
+let editor: Editor | null = null
 
 // ---------- canvas ----------
 const zoomLevel = $('zoom-level')
@@ -41,18 +46,18 @@ const viewport = new Viewport(stage, {
     stage.style.backgroundSize = `${px}px ${px}px`
     stage.style.backgroundPosition = `${-((vb.x % step) * scale)}px ${-((vb.y % step) * scale)}px`
     placeSelection()
+    editor?.drawMarks()
   },
   click(target) {
-    const g = target.closest<SVGGElement>('#layer > .item')
-    select(g ? Number(g.dataset.index) : null)
+    // Clicks on items are handled by the editor; this is a click on empty canvas.
+    if (!target.closest('#layer > .item')) editor?.select(null)
   },
 })
+attachInteractions(stage, () => editor, scene, () => viewport.scale)
 
 stage.addEventListener('pointermove', (e) => {
-  if (!sketch) return
-  const m = stage.getScreenCTM()
-  if (!m) return
-  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse())
+  if (!editor) return
+  const p = editor.toScene(e)
   $('cursor').textContent = `${(p.x / DPI).toFixed(2)}, ${(p.y / DPI).toFixed(2)} in`
 })
 stage.addEventListener('pointerleave', () => ($('cursor').textContent = ''))
@@ -71,29 +76,36 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-zoom]')) {
 }
 zoomLevel.addEventListener('click', () => viewport.zoomTo(1))
 
-// ---------- selection ----------
-const inspector = new Inspector($('inspector'))
+// ---------- inspector + selection ----------
+const inspector = new Inspector($('inspector'), {
+  rotate: () => editor?.rotateSelected(),
+  remove: () => editor?.deleteSelected(),
+  wireColor: (hex) => editor?.setWireColor(hex),
+  addPart: (id) => addPartAtCentre(id),
+})
 
-function select(index: number | null) {
-  selected = index
-  for (const el of layer.querySelectorAll('.selected')) el.classList.remove('selected')
-  if (index == null || !sketch) {
+function showSelection(mi: number | null) {
+  const ed = editor
+  if (!ed) return
+  const item = ed.item(mi)
+  if (!item) {
     selBox.setAttribute('visibility', 'hidden')
-    if (sketch && result) inspector.showSketch(sketch, result)
+    inspector.showSketch(ed.sketch, scene.skipped)
     return
   }
-  layer.querySelector(`[data-index="${index}"]`)?.classList.add('selected')
   bin.clearSelection()
-  inspector.showItem(sketch.items[index], result?.info.get(index))
+  inspector.showItem(item, item.kind === 'part' ? scene.def(item) : undefined, scene.editable(item))
   placeSelection()
-  if (isNarrow()) setPanel('inspector', true)
 }
 
 function placeSelection() {
-  if (selected == null) return
-  const g = layer.querySelector<SVGGraphicsElement>(`[data-index="${selected}"]`)
+  const mi = editor?.selected
+  const g = mi == null ? null : scene.node(mi)
   const m = stage.getScreenCTM()
-  if (!g || !m) return
+  if (!g || !m) {
+    selBox.setAttribute('visibility', 'hidden')
+    return
+  }
   // Screen rect of the item -> scene coordinates.
   const r = g.getBoundingClientRect()
   const inv = m.inverse()
@@ -108,32 +120,96 @@ function placeSelection() {
   selBox.setAttribute('visibility', 'visible')
 }
 
-// ---------- opening sketches ----------
+/** Refresh everything that depends on the model: buttons, title, inspector. */
+function refreshChrome() {
+  const ed = editor
+  $<HTMLButtonElement>('undo-btn').disabled = !ed?.canUndo
+  $<HTMLButtonElement>('redo-btn').disabled = !ed?.canRedo
+  $<HTMLButtonElement>('save-btn').disabled = !ed
+  if (!ed) return
+  const title = ed.sketch.name.replace(/\.fzz?$/i, '')
+  document.title = `${ed.dirty ? '• ' : ''}${title} – Wirebench`
+  showSelection(ed.selected)
+  const parts = ed.sketch.items.filter((i) => i.kind === 'part').length - scene.skipped.length
+  const wires = ed.sketch.items.filter((i) => i.kind === 'wire').length
+  setStatus(`${title}${ed.dirty ? ' (unsaved)' : ''}: ${parts} parts and ${wires} wires`)
+}
+
+// ---------- opening, new, saving ----------
+async function showSketch(s: Sketch, opts: { fit?: boolean } = {}) {
+  await scene.load(s)
+  editor = new Editor(s, scene, stage, { change: refreshChrome, select: showSelection }, () => viewport.scale)
+  canvas.classList.add('has-sketch')
+  $('empty').hidden = true
+  document.querySelector<HTMLElement>('.zoom')!.hidden = false
+  if (opts.fit !== false) fit()
+  editor.drawMarks()
+  editor.select(null)
+  refreshChrome()
+}
+
+function confirmDiscard() {
+  return !editor?.dirty || confirm('You have unsaved changes. Discard them?')
+}
+
 async function open(file: Blob, name: string) {
+  if (!confirmDiscard()) return
   setStatus(`Opening ${name}…`)
   try {
     const s = await loadSketchFile(file, name)
-    const r = await renderBreadboard(s, layer)
-    sketch = s
-    result = r
-    selected = null
-    selBox.setAttribute('visibility', 'hidden')
-    canvas.classList.add('has-sketch')
-    $('empty').hidden = true
-    document.querySelector<HTMLElement>('.zoom')!.hidden = false
-    fit()
-    inspector.showSketch(s, r)
-    const title = name.replace(/\.fzz?$/i, '')
-    document.title = `${title} – Wirebench`
-    setStatus(
-      `${title}: ${r.parts} parts and ${r.wires} wires` +
-        (r.skipped.length ? `. ${r.skipped.length} not shown, see the inspector.` : ''),
-    )
+    await showSketch(s)
+    if (scene.skipped.length) setStatus(`${status.textContent}. ${scene.skipped.length} not shown, see the inspector.`)
   } catch (e) {
     toast(`Couldn’t open ${name}. ${(e as Error).message}`)
-    setStatus(sketch ? `Still showing ${sketch.name}.` : 'Ready.')
+    setStatus(editor ? `Still showing ${editor.sketch.name}.` : 'Ready.')
   }
 }
+
+async function newSketch() {
+  if (!confirmDiscard()) return
+  const s = emptySketch('Untitled.fzz')
+  await showSketch(s, { fit: false })
+  const bb = await editor!.addPart(STARTER_BREADBOARD, { x: 0, y: 0 })
+  if (bb) {
+    editor!.select(null)
+    fit()
+  }
+  // A fresh sketch has nothing to undo back to, and nothing unsaved yet.
+  editor!.resetHistory()
+}
+
+async function save() {
+  const ed = editor
+  if (!ed) return
+  try {
+    const blob = await saveSketch(ed.sketch, scene)
+    const name = /\.fzz$/i.test(ed.sketch.name) ? ed.sketch.name : `${ed.sketch.name.replace(/\.fz$/i, '')}.fzz`
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = name
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+    ed.dirty = false
+    refreshChrome()
+    setStatus(`Saved ${name}.`)
+  } catch (e) {
+    toast(`Couldn’t save. ${(e as Error).message}`)
+  }
+}
+
+async function addPartAtCentre(id: string) {
+  if (!editor) await newSketch()
+  if (!editor) return
+  const r = stage.getBoundingClientRect()
+  const p = editor.toScene({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })
+  const added = await editor.addPart(id, p)
+  if (!added) toast('That part has no breadboard image, so it can’t be placed yet.')
+  if (isNarrow()) setPanel('bin', false)
+}
+
+addEventListener('beforeunload', (e) => {
+  if (editor?.dirty) e.preventDefault()
+})
 
 async function openExample(path: string) {
   const res = await fetch(VENDOR + path)
@@ -152,24 +228,43 @@ fileInput.addEventListener('change', () => {
 })
 $('open-btn').addEventListener('click', pickFile)
 $('empty-open').addEventListener('click', pickFile)
+$('new-btn').addEventListener('click', newSketch)
+$('empty-new').addEventListener('click', newSketch)
+$('save-btn').addEventListener('click', save)
+$('undo-btn').addEventListener('click', () => editor?.undo())
+$('redo-btn').addEventListener('click', () => editor?.redo())
 
-// Drag and drop anywhere on the page.
+// Drag and drop: .fzz files anywhere, library parts onto the board.
 let dragDepth = 0
 const dropHint = $('drop-hint')
+const isFileDrag = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files')
+const isPartDrag = (e: DragEvent) => !!e.dataTransfer?.types.includes(PART_MIME)
 addEventListener('dragenter', (e) => {
-  if (!e.dataTransfer?.types.includes('Files')) return
+  if (!isFileDrag(e)) return
   dragDepth++
   dropHint.hidden = false
 })
-addEventListener('dragleave', () => {
+addEventListener('dragleave', (e) => {
+  if (!isFileDrag(e)) return
   dragDepth = Math.max(0, dragDepth - 1)
   if (!dragDepth) dropHint.hidden = true
 })
-addEventListener('dragover', (e) => e.preventDefault())
-addEventListener('drop', (e) => {
+addEventListener('dragover', (e) => {
+  e.preventDefault()
+  if (e.dataTransfer && (isPartDrag(e) || isFileDrag(e))) e.dataTransfer.dropEffect = 'copy'
+})
+addEventListener('drop', async (e) => {
   e.preventDefault()
   dragDepth = 0
   dropHint.hidden = true
+  const partId = e.dataTransfer?.getData(PART_MIME)
+  if (partId) {
+    if (!(e.target as Element).closest?.('#canvas')) return
+    if (!editor) await newSketch()
+    const added = await editor!.addPart(partId, editor!.toScene(e))
+    if (!added) toast('That part has no breadboard image, so it can’t be placed yet.')
+    return
+  }
   const f = e.dataTransfer?.files[0]
   if (f) open(f, f.name)
 })
@@ -217,8 +312,8 @@ $('scrim').addEventListener('click', () => {
 
 // ---------- parts bin ----------
 const bin = new PartsBin($('bin'), (id, info) => {
-  select(null)
-  inspector.showLibraryPart(id, info)
+  editor?.select(null)
+  inspector.showLibraryPart(id, info, !!editor)
   if (isNarrow()) setPanel('inspector', true)
 })
 
@@ -230,7 +325,11 @@ $('empty-examples').addEventListener('click', () => palette.open('example'))
 
 function baseCommands(): Command[] {
   return [
+    { id: 'new', label: 'New sketch', group: 'Actions', icon: 'newFile', run: newSketch },
     { id: 'open', label: 'Open a .fzz file', group: 'Actions', icon: 'open', hint: `${MOD}O`, run: pickFile },
+    { id: 'save', label: 'Save as .fzz', group: 'Actions', icon: 'save', hint: `${MOD}S`, run: save },
+    { id: 'undo', label: 'Undo', group: 'Actions', icon: 'undo', hint: `${MOD}Z`, run: () => editor?.undo() },
+    { id: 'redo', label: 'Redo', group: 'Actions', icon: 'redo', hint: `⇧${MOD}Z`, run: () => editor?.redo() },
     { id: 'fit', label: 'Fit sketch to screen', group: 'Actions', icon: 'fit', hint: 'F', run: fit },
     { id: 'bin', label: 'Show or hide the parts bin', group: 'Actions', icon: 'panelLeft', hint: 'B', run: () => setPanel('bin', !panelOpen('bin')) },
     { id: 'insp', label: 'Show or hide the inspector', group: 'Actions', icon: 'panelRight', hint: 'I', run: () => setPanel('inspector', !panelOpen('inspector')) },
@@ -249,18 +348,17 @@ function findPart() {
 // ---------- keyboard ----------
 addEventListener('keydown', (e) => {
   const mod = isMac ? e.metaKey : e.ctrlKey
-  if (mod && e.key.toLowerCase() === 'k') {
-    e.preventDefault()
-    openPalette()
-    return
-  }
-  if (mod && e.key.toLowerCase() === 'o') {
-    e.preventDefault()
-    pickFile()
-    return
-  }
+  const key = e.key.toLowerCase()
   const t = e.target as HTMLElement
-  if (mod || e.altKey || t.closest('input, textarea, select, dialog')) return
+  const typing = !!t.closest('input, textarea, select, [contenteditable]')
+  if (mod && key === 'k') return e.preventDefault(), openPalette()
+  if (mod && key === 'o') return e.preventDefault(), pickFile()
+  if (mod && key === 's') return e.preventDefault(), save()
+  if (typing || t.closest('dialog')) return
+  if (mod && key === 'z') return e.preventDefault(), e.shiftKey ? editor?.redo() : editor?.undo()
+  if (mod && key === 'y') return e.preventDefault(), editor?.redo()
+  if (mod || e.altKey) return
+  const step = e.shiftKey ? DPI : DPI * 0.1
   switch (e.key) {
     case 'f': fit(); break
     case '+': case '=': viewport.zoomBy(1.25); break
@@ -268,10 +366,17 @@ addEventListener('keydown', (e) => {
     case '0': viewport.zoomTo(1); break
     case 'b': setPanel('bin', !panelOpen('bin')); break
     case 'i': setPanel('inspector', !panelOpen('inspector')); break
-    case '/': e.preventDefault(); findPart(); break
-    case 'Escape': select(null); break
+    case 'r': case 'R': editor?.rotateSelected(e.shiftKey ? -90 : 90); break
+    case 'Delete': case 'Backspace': editor?.deleteSelected(); break
+    case 'ArrowLeft': editor?.nudge(-step, 0); break
+    case 'ArrowRight': editor?.nudge(step, 0); break
+    case 'ArrowUp': editor?.nudge(0, -step); break
+    case 'ArrowDown': editor?.nudge(0, step); break
+    case '/': findPart(); break
+    case 'Escape': editor?.select(null); break
     default: return
   }
+  e.preventDefault()
 })
 
 // ---------- status + toast ----------
@@ -329,12 +434,19 @@ Promise.all([loadIndex(), loadExamples()])
       b.addEventListener('click', () => openExample(path))
       quick.append(b)
     }
-    setStatus(`${Object.keys(index).length.toLocaleString()} parts ready. Open a sketch to start.`)
-    const param = new URLSearchParams(location.search).get('example')
+    setStatus(`${Object.keys(index).length.toLocaleString()} parts ready. Start a new sketch or open one.`)
+    const params = new URLSearchParams(location.search)
+    const param = params.get('example')
     const fromUrl = param && examples.find((p) => p.endsWith(`/${param}.fzz`))
     if (fromUrl) openExample(fromUrl)
+    else if (params.has('new')) newSketch()
   })
   .catch((e: Error) => {
     setStatus('The parts library didn’t load.')
     toast(e.message)
   })
+
+// For automated checks in the browser.
+Object.assign(window, {
+  wirebench: { get editor() { return editor }, scene, save, newSketch, serialize: () => editor && serializeSketch(editor.sketch, scene) },
+})

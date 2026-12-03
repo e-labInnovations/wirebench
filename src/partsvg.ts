@@ -10,6 +10,8 @@ export interface LegStyle {
   stroke: string
   /** Width in scene px. */
   width: number
+  /** The straight leg drawn in the SVG, in part px: start and end. Absent if not a <line>. */
+  line?: [{ x: number; y: number }, { x: number; y: number }]
 }
 
 export interface PreparedPart {
@@ -39,6 +41,8 @@ function styleValue(el: Element, prop: string): string | null {
   return m ? m[1].trim() : null
 }
 
+const num = (el: Element, a: string) => Number.parseFloat(el.getAttribute(a) ?? '0') || 0
+
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 export function preparePartSvg(text: string, prefix: string, legIds: string[] = []): PreparedPart {
@@ -62,17 +66,22 @@ export function preparePartSvg(text: string, prefix: string, legIds: string[] = 
     const rawH = parseFloat(root.getAttribute('height') ?? '') || height
     root.setAttribute('viewBox', `0 0 ${rawW} ${rawH}`)
   }
-  const userW = hasVb ? vb[2] : parseFloat(root.getAttribute('viewBox')!.split(/[\s,]+/)[2])
-  const pxPerUnit = width / userW
+  const vbNow = root.getAttribute('viewBox')!.trim().split(/[\s,]+/).map(Number)
+  const pxPerUnit = width / vbNow[2]
+  const toPx = (x: number, y: number) => ({ x: (x - vbNow[0]) * pxPerUnit, y: (y - vbNow[1]) * (height! / vbNow[3]) })
 
   // Bendable legs are drawn from the sketch's leg points, so drop the SVG's straight ones.
   const legStyles = new Map<string, LegStyle>()
   for (const id of legIds) {
     const leg = doc.getElementById(id)
     if (!leg) continue
+    const isLine = leg.tagName === 'line'
     legStyles.set(id, {
       stroke: styleValue(leg, 'stroke') ?? '#8c8c8c',
       width: Number.parseFloat(styleValue(leg, 'stroke-width') ?? '1') * pxPerUnit,
+      line: isLine
+        ? [toPx(num(leg, 'x1'), num(leg, 'y1')), toPx(num(leg, 'x2'), num(leg, 'y2'))]
+        : undefined,
     })
     leg.remove()
   }

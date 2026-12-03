@@ -1,6 +1,8 @@
 // Left panel: search and browse the Fritzing parts library.
 import { VENDOR, type PartInfo } from '../library'
 
+export const PART_MIME = 'application/x-wirebench-part'
+
 const PAGE = 120
 
 /** Ignore leading symbols (`***Unproven***`, `#4`, `_h3`) and push untitled parts to the end. */
@@ -90,6 +92,13 @@ export class PartsBin {
       const cap = document.createElement('span')
       cap.textContent = p.title || 'Untitled part'
       b.append(img, cap)
+      // Drag onto the board to place it.
+      b.draggable = true
+      b.addEventListener('dragstart', (e) => {
+        e.dataTransfer?.setData(PART_MIME, id)
+        e.dataTransfer?.setData('text/plain', p.title)
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy'
+      })
       b.addEventListener('click', () => {
         this.selected = id
         for (const t of this.grid.querySelectorAll('.tile')) t.setAttribute('aria-pressed', String(t === b))

@@ -1,8 +1,10 @@
-// Parts library: the index built by scripts/build-index.mjs, plus parts bundled inside a .fzz.
+// Parts library: the index built by scripts/build-index.mjs, part definitions (.fzp),
+// and parts bundled inside a .fzz.
 import type { Sketch } from './sketch'
 
 export interface PartInfo {
   bin: string
+  /** .fzp path under vendor/. */
   fzp: string
   title: string
   family: string
@@ -10,6 +12,33 @@ export interface PartInfo {
   bb: string | null
   icon: string | null
   legIds?: string[]
+}
+
+export interface ConnectorDef {
+  id: string
+  name: string
+  /** male, female, wire or pad. */
+  type: string
+  /** Element id of the connector in the breadboard SVG. */
+  svgId: string
+  /** Element id of a bendable leg, for parts like LEDs and resistors. */
+  legId?: string
+}
+
+/** A part definition: what Wirebench needs from a .fzp, plus its breadboard SVG. */
+export interface PartDef {
+  moduleId: string
+  title: string
+  /** Prefix for instance titles: "LED" gives LED1, LED2... */
+  label: string
+  family: string
+  /** .fzp file name, written to the instance's `path` attribute. */
+  file: string
+  /** Layer for each view the part appears in, e.g. breadboardView -> breadboard. */
+  viewLayers: Record<string, string>
+  connectors: ConnectorDef[]
+  svg: string
+  info: PartInfo
 }
 
 export const VENDOR = `${import.meta.env.BASE_URL}vendor/`
@@ -20,7 +49,7 @@ let index: Record<string, PartInfo> | null = null
 export async function loadIndex(): Promise<Record<string, PartInfo>> {
   if (index) return index
   const res = await fetch(`${GENERATED}parts.json`)
-  if (!res.ok) throw new Error('Parts index missing. Run `npm run fetch:parts && npm run index:parts`.')
+  if (!res.ok) throw new Error('The parts index is missing. Run `npm run fetch:parts && npm run index:parts`.')
   index = (await res.json()) as Record<string, PartInfo>
   return index
 }
@@ -30,39 +59,91 @@ export async function loadExamples(): Promise<string[]> {
   return res.ok ? ((await res.json()) as string[]) : []
 }
 
-export interface ResolvedPart {
-  info: PartInfo
-  svg: string
-}
-
-const svgCache = new Map<string, Promise<string | null>>()
+const textCache = new Map<string, Promise<string | null>>()
 
 function fetchText(url: string): Promise<string | null> {
-  let p = svgCache.get(url)
+  let p = textCache.get(url)
   if (!p) {
     p = fetch(url).then((r) => (r.ok ? r.text() : null)).catch(() => null)
-    svgCache.set(url, p)
+    textCache.set(url, p)
+  }
+  return p
+}
+
+const VIEWS = ['breadboardView', 'schematicView', 'pcbView'] as const
+
+export function parseFzp(text: string, info: PartInfo, svg: string, file: string): PartDef | null {
+  const doc = new DOMParser().parseFromString(text, 'application/xml')
+  if (doc.querySelector('parsererror')) return null
+  const mod = doc.documentElement
+  const moduleId = mod.getAttribute('moduleId')
+  if (!moduleId) return null
+
+  const viewLayers: Record<string, string> = {}
+  for (const v of VIEWS) {
+    const layer = mod.querySelector(`:scope > views > ${v} > layers > layer`)?.getAttribute('layerId')
+    if (layer) viewLayers[v] = layer
+  }
+
+  const connectors: ConnectorDef[] = []
+  for (const c of mod.querySelectorAll(':scope > connectors > connector')) {
+    const p = c.querySelector('views > breadboardView > p')
+    if (!p) continue
+    connectors.push({
+      id: c.getAttribute('id') ?? '',
+      name: c.getAttribute('name') ?? '',
+      type: (c.getAttribute('type') ?? 'male').toLowerCase(),
+      svgId: p.getAttribute('svgId') ?? '',
+      legId: p.getAttribute('legId') ?? undefined,
+    })
+  }
+
+  const title = mod.querySelector(':scope > title')?.textContent?.trim() || info.title
+  return {
+    moduleId,
+    title,
+    label: mod.querySelector(':scope > label')?.textContent?.trim() || 'Part',
+    family: info.family,
+    file,
+    viewLayers,
+    connectors,
+    svg,
+    info,
+  }
+}
+
+/** Load a library part's definition, independent of any sketch. */
+const libDefs = new Map<string, Promise<PartDef | null>>()
+export function loadLibraryDef(moduleId: string): Promise<PartDef | null> {
+  let p = libDefs.get(moduleId)
+  if (!p) {
+    p = (async () => {
+      const info = (await loadIndex())[moduleId]
+      if (!info?.bb) return null
+      const [fzp, svg] = await Promise.all([fetchText(VENDOR + info.fzp), fetchText(VENDOR + info.bb)])
+      if (!fzp || !svg) return null
+      return parseFzp(fzp, info, svg, info.fzp.split('/').pop()!)
+    })()
+    libDefs.set(moduleId, p)
   }
   return p
 }
 
 /**
- * Finds a part's breadboard SVG. Parts bundled in the sketch win over the library,
+ * Finds a part's definition for a sketch. Parts bundled in the sketch win over the library,
  * as in Fritzing. Bundled parts are stored as `part.<name>.fzp` with their SVGs as
  * `svg.<view>.<file>.svg`.
  */
-export async function resolvePart(moduleId: string, sketch: Sketch): Promise<ResolvedPart | null> {
-  const bundled = await bundledParts(sketch)
-  const own = bundled.get(moduleId)
-  if (own) return own
-
-  const info = (await loadIndex())[moduleId]
-  if (!info?.bb) return null
-  const svg = await fetchText(VENDOR + info.bb)
-  return svg ? { info, svg } : null
+export async function resolvePart(moduleId: string, sketch: Sketch): Promise<PartDef | null> {
+  const known = sketch.defs.get(moduleId)
+  if (known) return known
+  const own = (await bundledParts(sketch)).get(moduleId)
+  const def = own ?? (await loadLibraryDef(moduleId))
+  if (def) sketch.defs.set(moduleId, def)
+  return def
 }
 
-const bundledCache = new WeakMap<Sketch, Promise<Map<string, ResolvedPart>>>()
+const bundledCache = new WeakMap<Sketch, Promise<Map<string, PartDef>>>()
 
 function bundledParts(sketch: Sketch) {
   let p = bundledCache.get(sketch)
@@ -73,32 +154,21 @@ function bundledParts(sketch: Sketch) {
   return p
 }
 
-async function readBundled(sketch: Sketch): Promise<Map<string, ResolvedPart>> {
-  const out = new Map<string, ResolvedPart>()
+async function readBundled(sketch: Sketch): Promise<Map<string, PartDef>> {
+  const out = new Map<string, PartDef>()
   for (const [path, file] of sketch.bundled) {
     if (!/\.fzp$/i.test(path)) continue
-    const doc = new DOMParser().parseFromString(await file.async('string'), 'application/xml')
-    const mod = doc.documentElement
-    const moduleId = mod.getAttribute('moduleId')
-    const image = mod.querySelector('views > breadboardView > layers')?.getAttribute('image')
-    if (!moduleId || !image) continue
-    const svgFile = sketch.bundled.get(`svg.${image.replace(/\//g, '.')}`)
+    const text = await file.async('string')
+    const doc = new DOMParser().parseFromString(text, 'application/xml')
+    const image = doc.querySelector('module > views > breadboardView > layers')?.getAttribute('image')
+    const svgFile = image ? sketch.bundled.get(`svg.${image.replace(/\//g, '.')}`) : undefined
     if (!svgFile) continue
-    const legIds = Array.from(mod.querySelectorAll('connector breadboardView p[legId]')).map(
-      (p) => p.getAttribute('legId')!,
-    )
-    out.set(moduleId, {
-      info: {
-        bin: 'sketch',
-        fzp: path,
-        title: mod.querySelector('title')?.textContent ?? moduleId,
-        family: '',
-        bb: null,
-        icon: null,
-        legIds,
-      },
-      svg: await svgFile.async('string'),
-    })
+    const info: PartInfo = { bin: 'sketch', fzp: path, title: '', family: '', bb: null, icon: null }
+    const def = parseFzp(text, info, await svgFile.async('string'), path)
+    if (def) {
+      info.title = def.title
+      out.set(def.moduleId, def)
+    }
   }
   return out
 }

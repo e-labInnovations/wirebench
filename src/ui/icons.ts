@@ -4,6 +4,12 @@ import {
   BookOpen,
   ChevronDown,
   CircuitBoard,
+  Download,
+  FilePlus,
+  Redo2,
+  RotateCw,
+  Trash2,
+  Undo2,
   Command,
   Expand,
   FolderOpen,
@@ -43,6 +49,12 @@ const ICONS = {
   warning: TriangleAlert,
   upload: Upload,
   close: X,
+  save: Download,
+  newFile: FilePlus,
+  undo: Undo2,
+  redo: Redo2,
+  rotate: RotateCw,
+  trash: Trash2,
 } satisfies Record<string, IconNode>
 
 export type IconName = keyof typeof ICONS

@@ -10,30 +10,42 @@
   Open <code>.fzz</code> sketches, browse the Fritzing parts library, and (soon) edit and save them back.
 </p>
 
-> **Early prototype.** Today Wirebench opens Fritzing sketches and draws the breadboard view.
-> Editing, schematic and PCB views come next.
+> **Early version.** Wirebench edits the breadboard view and saves `.fzz` files.
+> Schematic and PCB views come next.
 
 ## What works
 
-- Open a `.fzz` (or bare `.fz`) by file picker or drag and drop, or pick one of the
-  44 example sketches that ship with Fritzing.
-- Breadboard view: parts at their saved position and rotation, bendable LED/resistor legs,
-  straight and curved wires, notes. Pan with drag, zoom with the wheel or the zoom controls.
-- Click anything on the board to see its details in the inspector.
-- Parts bin: search and preview the breadboard artwork of the whole Fritzing library.
-- Command palette (⌘K / Ctrl+K) for examples and actions, light and dark themes,
+- **New sketch** with a half-size breadboard, or open a `.fzz` / `.fz` (file picker, drag and
+  drop, or one of the 44 example sketches that ship with Fritzing).
+- **Place parts** by dragging them from the parts bin (or "Add to board" in the inspector).
+  Pins snap into breadboard holes; elsewhere parts snap to the 0.1 in grid.
+- **Move** parts; parts plugged into a breadboard move with it, and wires attached to anything
+  you move follow along.
+- **Wire** by dragging from any pin or breadboard hole. Wire ends snap onto connectors; drag an
+  end to reconnect it, pick a colour in the inspector.
+- **Rotate** (`R`, `Shift+R`), **delete**, nudge with arrow keys, **undo/redo**.
+- **Connections** are detected like Fritzing does: green marks connected pins and holes, red marks
+  a loose wire end.
+- **Save** as `.fzz`. Only what you changed is rewritten; schematic and PCB views, traces, code
+  and bundled parts are carried over untouched. All 44 Fritzing examples save back with
+  identical parts, geometry and connections.
+- Parts bin with search, inspector, command palette (⌘K / Ctrl+K), light and dark themes,
   works on phones.
 - Custom parts bundled inside a `.fzz` are used before the library, as in Fritzing.
 
-Keyboard: `⌘O` open, `⌘K` palette, `F` fit, `+` / `-` zoom, `0` 100%, `B` parts bin,
-`I` inspector, `/` search parts, `Esc` clear selection.
+Keyboard: `⌘O` open, `⌘S` save, `⌘Z` / `⇧⌘Z` undo/redo, `⌘K` palette, `R` rotate,
+`Delete` remove, arrows nudge (`Shift` for 1 in), `F` fit, `+` / `-` zoom, `0` 100%,
+`B` parts bin, `I` inspector, `/` search parts, `Esc` clear selection.
 
 ## Not yet
 
 - Generated parts (pin headers, DIP ICs, stripboard, perfboard, mystery part) are built by
   Fritzing's C++ code rather than stored as SVG, so they are skipped for now. The inspector
   lists anything that was not drawn.
-- Editing and saving, schematic view, PCB view.
+- Schematic and PCB views. New parts are placed there at the breadboard position; Fritzing
+  shows them as unrouted until you lay them out.
+- Bending legs and curving wires by hand, editing part properties (resistance, colour),
+  multi-select, copy and paste.
 - Production build: the parts library is only served by the dev server so far.
 
 ## Development

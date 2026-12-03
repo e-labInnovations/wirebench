@@ -1,11 +1,32 @@
-// Right panel: details of the sketch, the selected item, or a library part.
-import { VENDOR, type PartInfo } from '../library'
+// Right panel: details and actions for the sketch, the selected item, or a library part.
+import { VENDOR, type PartDef, type PartInfo } from '../library'
 import type { Item, Sketch } from '../sketch'
-import type { RenderResult } from '../render'
+import type { Skipped } from '../scene'
 import { DPI } from '../partsvg'
-import { icon } from './icons'
+import { icon, type IconName } from './icons'
 
 const inches = (px: number) => `${(px / DPI).toFixed(2)} in`
+
+/** Fritzing's breadboard wire colours. */
+export const WIRE_COLORS: [string, string][] = [
+  ['Blue', '#418dd9'],
+  ['Red', '#cc1414'],
+  ['Black', '#404040'],
+  ['Yellow', '#ffe24d'],
+  ['Green', '#47cc79'],
+  ['Grey', '#999999'],
+  ['White', '#ffffff'],
+  ['Orange', '#ff7033'],
+  ['Brown', '#8c3b00'],
+  ['Purple', '#ab58a2'],
+]
+
+export interface InspectorActions {
+  rotate: () => void
+  remove: () => void
+  wireColor: (hex: string) => void
+  addPart: (moduleId: string) => void
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) {
   const e = document.createElement(tag)
@@ -38,105 +59,161 @@ function preview(src: string | null) {
   return box
 }
 
+function button(label: string, iconName: IconName, onClick: () => void, opts: { kbd?: string; primary?: boolean; danger?: boolean } = {}) {
+  const b = el('button', `btn${opts.primary ? ' primary' : ''}${opts.danger ? ' danger' : ''}`)
+  b.type = 'button'
+  b.append(icon(iconName), el('span', undefined, label))
+  if (opts.kbd) b.append(el('kbd', undefined, opts.kbd))
+  b.addEventListener('click', onClick)
+  return b
+}
+
 export class Inspector {
   private root: HTMLElement
+  private actions: InspectorActions
 
-  constructor(root: HTMLElement) {
+  constructor(root: HTMLElement, actions: InspectorActions) {
     this.root = root
+    this.actions = actions
     this.showNothing()
   }
 
   private set(title: string, ...body: Node[]) {
-    const h = el('h2', 'panel-title', title)
-    this.root.replaceChildren(h, ...body)
+    this.root.replaceChildren(el('h2', 'panel-title', title), ...body)
   }
 
   showNothing() {
-    const p = el('p', 'muted', 'Open a sketch to see its parts here. Select a part on the board or in the bin for its details.')
-    this.set('Inspector', p)
+    this.set(
+      'Inspector',
+      el('p', 'muted', 'Start a new sketch or open one. Select a part on the board or in the bin to see its details here.'),
+    )
   }
 
-  showSketch(sketch: Sketch, r: RenderResult) {
+  showSketch(sketch: Sketch, skipped: Skipped[]) {
+    const parts = sketch.items.filter((i) => i.kind === 'part').length - skipped.length
+    const wires = sketch.items.filter((i) => i.kind === 'wire').length
+    const notes = sketch.items.filter((i) => i.kind === 'note').length
     const body: Node[] = [
       el('p', 'lead', sketch.name.replace(/\.fzz?$/i, '')),
       rows([
-        ['Parts', String(r.parts)],
-        ['Wires', String(r.wires)],
-        ['Notes', String(r.notes)],
+        ['Parts', String(parts)],
+        ['Wires', String(wires)],
+        ...(notes ? ([['Notes', String(notes)]] as [string, string][]) : []),
         ['Saved with', sketch.fritzingVersion ? `Fritzing ${sketch.fritzingVersion.split(/[.-]/).slice(0, 3).join('.')}` : 'Unknown'],
       ]),
     ]
-    if (r.skipped.length) {
+    if (skipped.length) {
       const box = el('section', 'issues')
       const h = el('h3')
-      h.append(icon('warning', 15), ` ${r.skipped.length} ${r.skipped.length === 1 ? 'part' : 'parts'} not shown`)
+      h.append(icon('warning', 15), ` ${skipped.length} ${skipped.length === 1 ? 'part' : 'parts'} not shown`)
       box.append(h)
       const ul = el('ul')
-      for (const s of r.skipped) {
+      for (const s of skipped) {
         const li = el('li')
         li.append(el('strong', undefined, s.title || s.moduleId), el('span', undefined, s.moduleId))
         ul.append(li)
       }
-      box.append(ul, el('p', 'muted', r.skipped[0].reason))
+      box.append(ul, el('p', 'muted', 'They stay in the file and are saved back unchanged.'))
       body.push(box)
     }
-    body.push(el('p', 'muted hint', 'Select anything on the board to inspect it.'))
+    body.push(this.howTo())
     this.set('Sketch', ...body)
   }
 
-  showItem(item: Item, info: PartInfo | undefined) {
+  private howTo() {
+    const box = el('section', 'howto')
+    box.append(el('h3', undefined, 'Editing'))
+    const ul = el('ul')
+    for (const [what, how] of [
+      ['Add a part', 'Drag it from the parts bin'],
+      ['Wire', 'Drag from any pin or breadboard hole'],
+      ['Move', 'Drag a part; pins snap into holes'],
+      ['Rotate', 'R'],
+      ['Delete', 'Delete or Backspace'],
+      ['Undo', '⌘Z'],
+    ]) {
+      const li = el('li')
+      li.append(el('span', undefined, what), el('span', 'muted', how))
+      ul.append(li)
+    }
+    box.append(ul)
+    return box
+  }
+
+  showItem(item: Item, def: PartDef | undefined, editable: boolean) {
     if (item.kind === 'part') {
       const t = item.transform
       const deg = t ? Math.round((Math.atan2(t[1], t[0]) * 180) / Math.PI + 360) % 360 : 0
-      this.set(
-        'Part',
-        preview(info?.bb ?? null),
-        el('p', 'lead', info?.title ?? item.moduleIdRef),
+      const linked = [...item.links.values()].filter((l) => l.length).length
+      const body: Node[] = [
+        preview(def?.info.bb ?? null),
+        el('p', 'lead', def?.title ?? item.moduleIdRef),
         rows([
           ['Label', item.title],
-          ['Family', info?.family || '—'],
+          ['Family', def?.family || '—'],
           ['Position', `${inches(item.pos.x)}, ${inches(item.pos.y)}`],
           ['Rotation', `${deg}°`],
-          ...(item.legs.length ? ([['Bent legs', String(item.legs.length)]] as [string, string][]) : []),
+          ['Connected', `${linked} of ${def?.connectors.length ?? '?'} pins`],
           ['Module', el('code', undefined, item.moduleIdRef)],
-          ['Source', info ? `${info.bin === 'sketch' ? 'Bundled in sketch' : `${info.bin} library`}` : '—'],
         ]),
-      )
+      ]
+      if (editable) {
+        const actions = el('div', 'actions-row')
+        actions.append(button('Rotate', 'rotate', this.actions.rotate, { kbd: 'R' }), button('Delete', 'trash', this.actions.remove, { danger: true }))
+        body.push(actions)
+      }
+      this.set('Part', ...body)
     } else if (item.kind === 'wire') {
       const len = Math.hypot(item.p2.x - item.p1.x, item.p2.y - item.p1.y)
-      const sw = el('span', 'swatch')
-      sw.style.background = item.color
-      const color = el('span', 'with-swatch')
-      color.append(sw, item.color)
+      const ends = ['connector0', 'connector1'].filter((c) => item.links.get(c)?.length).length
+      const swatches = el('div', 'swatches')
+      swatches.setAttribute('role', 'radiogroup')
+      swatches.setAttribute('aria-label', 'Wire colour')
+      for (const [name, hex] of WIRE_COLORS) {
+        const b = el('button', 'swatch-btn')
+        b.type = 'button'
+        b.title = name
+        b.setAttribute('role', 'radio')
+        b.setAttribute('aria-label', name)
+        b.setAttribute('aria-checked', String(hex.toLowerCase() === item.color.toLowerCase()))
+        b.style.setProperty('--c', hex)
+        b.addEventListener('click', () => this.actions.wireColor(hex))
+        swatches.append(b)
+      }
+      const actions = el('div', 'actions-row')
+      actions.append(button('Delete', 'trash', this.actions.remove, { danger: true }))
       this.set(
         'Wire',
         el('p', 'lead', item.title),
+        el('p', 'field-label', 'Colour'),
+        swatches,
         rows([
-          ['Colour', color],
           ['Length', inches(len)],
+          ['Ends connected', `${ends} of 2`],
           ['Shape', item.cp ? 'Curved' : 'Straight'],
-          ['From', `${inches(item.pos.x + item.p1.x)}, ${inches(item.pos.y + item.p1.y)}`],
-          ['To', `${inches(item.pos.x + item.p2.x)}, ${inches(item.pos.y + item.p2.y)}`],
         ]),
+        actions,
       )
     } else {
-      const text = el('p', 'note-body', item.text || 'Empty note')
-      this.set('Note', el('p', 'lead', item.title), text)
+      this.set('Note', el('p', 'lead', item.title), el('p', 'note-body', item.text || 'Empty note'))
     }
   }
 
-  showLibraryPart(id: string, info: PartInfo) {
-    this.set(
-      'Library part',
+  showLibraryPart(id: string, info: PartInfo, canAdd: boolean) {
+    const body: Node[] = [
       preview(info.bb),
       el('p', 'lead', info.title),
       rows([
         ['Family', info.family || '—'],
         ['Bin', info.bin],
         ['Module', el('code', undefined, id)],
-        ...(info.legIds?.length ? ([['Bendable legs', String(info.legIds.length)]] as [string, string][]) : []),
       ]),
-      el('p', 'muted hint', 'Placing parts on the board comes with the editor.'),
-    )
+    ]
+    const actions = el('div', 'actions-row')
+    actions.append(button('Add to board', 'plus', () => this.actions.addPart(id), { primary: true }))
+    body.push(actions)
+    if (!canAdd) body.push(el('p', 'muted hint', 'Adding a part starts a new sketch if none is open.'))
+    else body.push(el('p', 'muted hint', 'Or drag the tile onto the board.'))
+    this.set('Library part', ...body)
   }
 }

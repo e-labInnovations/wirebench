@@ -26,9 +26,19 @@
       </a>
 
       <div class="actions">
-        <button class="btn primary" id="open-btn" type="button" title="Open a .fzz file (⌘O)">
+        <button class="btn" id="new-btn" type="button" title="New sketch">
+          <i data-icon="newFile"></i><span class="label">New</span>
+        </button>
+        <button class="btn" id="open-btn" type="button" title="Open a .fzz file (⌘O)">
           <i data-icon="open"></i><span class="label">Open</span>
         </button>
+        <button class="btn primary" id="save-btn" type="button" title="Save as .fzz (⌘S)" disabled>
+          <i data-icon="save"></i><span class="label">Save</span>
+        </button>
+        <span class="bar-sep" aria-hidden="true"></span>
+        <button class="icon-btn" id="undo-btn" type="button" aria-label="Undo" title="Undo (⌘Z)" disabled><i data-icon="undo"></i></button>
+        <button class="icon-btn" id="redo-btn" type="button" aria-label="Redo" title="Redo (⇧⌘Z)" disabled><i data-icon="redo"></i></button>
+        <span class="bar-sep" aria-hidden="true"></span>
         <button class="btn" id="palette-btn" type="button" title="Search examples and actions (⌘K)">
           <i data-icon="search"></i><span class="label">Examples and actions</span><kbd class="mod-k">⌘K</kbd>
         </button>
@@ -73,7 +83,9 @@
       <main class="canvas" id="canvas">
         <svg id="stage" xmlns="http://www.w3.org/2000/svg" aria-label="Breadboard view">
           <g id="layer"></g>
+          <g id="marks"></g>
           <g id="overlay"><rect id="selection-box" visibility="hidden" /></g>
+          <g id="hover"></g>
         </svg>
 
         <section class="empty" id="empty">
@@ -84,11 +96,12 @@
               <g class="ea-holes"></g>
               <path d="M34 40c0-18 52-18 52 0" class="ea-wire" />
             </svg>
-            <h1>Open a Fritzing sketch</h1>
-            <p>Drop a <code>.fzz</code> file anywhere on this page, or start from one of the examples that ship with Fritzing.</p>
+            <h1>Start a breadboard sketch</h1>
+            <p>Begin with an empty breadboard, open a Fritzing <code>.fzz</code> file, or start from one of the examples that ship with Fritzing.</p>
             <div class="empty-actions">
-              <button class="btn primary" id="empty-open" type="button"><i data-icon="upload"></i>Choose a file</button>
-              <button class="btn" id="empty-examples" type="button"><i data-icon="book"></i>Browse examples</button>
+              <button class="btn primary" id="empty-new" type="button"><i data-icon="newFile"></i>New sketch</button>
+              <button class="btn" id="empty-open" type="button"><i data-icon="upload"></i>Open a file</button>
+              <button class="btn" id="empty-examples" type="button"><i data-icon="book"></i>Examples</button>
             </div>
             <div class="quick" id="quick" aria-label="Popular examples"></div>
           </div>
