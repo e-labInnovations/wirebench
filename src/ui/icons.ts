@@ -3,6 +3,7 @@ import {
   createElement,
   BookOpen,
   ChevronDown,
+  Cable,
   CircuitBoard,
   Download,
   FilePlus,
@@ -55,6 +56,7 @@ const ICONS = {
   redo: Redo2,
   rotate: RotateCw,
   trash: Trash2,
+  cable: Cable,
 } satisfies Record<string, IconNode>
 
 export type IconName = keyof typeof ICONS

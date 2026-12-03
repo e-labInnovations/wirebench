@@ -40,9 +40,20 @@ export function recomputeLinks(sketch: Sketch, scene: Scene, touched: Set<number
   const others = all.filter((c) => c.type !== 'wire')
   const males = all.filter((c) => c.type !== 'wire' && c.type !== 'female')
 
+  // Bendpoints: wire ends joined only to other wire ends. Like Fritzing, a bendpoint sitting
+  // over a breadboard hole is not plugged into it; it only joins the wire pieces.
+  const joints = new Set<string>()
+  for (const item of sketch.items) {
+    if (item.kind !== 'wire') continue
+    for (const [cid, list] of item.links) {
+      if (list.length && list.every((l) => byMi.get(l.mi)?.kind === 'wire')) joints.add(`${item.mi}:${cid}`)
+    }
+  }
+
   // Wire ends land on any part connector, or on another wire's end.
   for (const w of wires) {
-    for (const c of others) if (contains(c.rect, w.center, WIRE_TOL)) link(w, c)
+    const isJoint = joints.has(`${w.mi}:${w.cid}`)
+    if (!isJoint) for (const c of others) if (contains(c.rect, w.center, WIRE_TOL)) link(w, c)
     for (const v of wires) if (v.mi !== w.mi && v.mi > w.mi && dist(v.center, w.center) <= WIRE_TOL) link(w, v)
   }
   // Pins go into holes.

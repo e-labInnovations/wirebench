@@ -23,6 +23,11 @@
   you move follow along.
 - **Wire** by dragging from any pin or breadboard hole. Wire ends snap onto connectors; drag an
   end to reconnect it, pick a colour in the inspector.
+- **Bend wires** the Fritzing way: drag the middle of a wire to add a bendpoint, drag a
+  bendpoint to move it, double-click to add or remove one. `⌘`/`Ctrl`-drag curves a wire instead
+  ("Curvy wires" swaps the two). `Alt`-drag moves a wire segment. Bendpoints are saved as wire
+  pieces joined end to end and curves as `<bezier>`, exactly as Fritzing stores them, and a
+  bendpoint over a breadboard hole doesn't plug into it.
 - **Rotate** (`R`, `Shift+R`), **delete**, nudge with arrow keys, **undo/redo**.
 - **Connections** are detected like Fritzing does: green marks connected pins and holes, red marks
   a loose wire end.
@@ -44,7 +49,7 @@ Keyboard: `⌘O` open, `⌘S` save, `⌘Z` / `⇧⌘Z` undo/redo, `⌘K` palette
   lists anything that was not drawn.
 - Schematic and PCB views. New parts are placed there at the breadboard position; Fritzing
   shows them as unrouted until you lay them out.
-- Bending legs and curving wires by hand, editing part properties (resistance, colour),
+- Bending LED and resistor legs by hand, editing part properties (resistance, colour),
   multi-select, copy and paste.
 - Production build: the parts library is only served by the dev server so far.
 

@@ -3,7 +3,11 @@
 //   part body        -> move the part (pins snap into holes)
 //   part connector   -> draw a new wire from it (breadboard holes too)
 //   wire end         -> move that end (snaps onto connectors)
-//   wire body        -> move the whole wire
+//   bendpoint        -> move the joint; double-click removes it
+//   wire body        -> add a bendpoint and drag it (Fritzing's default)
+//   ⌘/Ctrl + wire    -> bend the wire into a curve (swapped when "curvy wires" is on)
+//   Alt + wire       -> move the wire segment; wires joined to it stretch
+//   double-click wire-> add a bendpoint
 //   empty canvas     -> pan (handled by Viewport)
 import type { Editor } from './editor'
 import { setWireEnd } from './editor'
@@ -12,6 +16,9 @@ import type { Scene } from './scene'
 import { dist, wireEnds } from './geometry'
 
 const DRAG_START_PX = 3
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
+const modKey = (e: MouseEvent) => (isMac ? e.metaKey : e.ctrlKey)
+type Joint = { w: WireItem; end: 0 | 1 }[]
 
 export function attachInteractions(stage: SVGSVGElement, getEditor: () => Editor | null, scene: Scene, getScale: () => number) {
   const itemAt = (target: EventTarget | null): Item | undefined => {
@@ -46,10 +53,17 @@ export function attachInteractions(stage: SVGSVGElement, getEditor: () => Editor
         | { kind: 'move' }
         | { kind: 'wireEnd'; w: WireItem; end: 0 | 1 }
         | { kind: 'newWire'; from: Point; fromMi: number }
+        | { kind: 'joint'; joint: Joint }
+        | { kind: 'bend'; w: WireItem }
+        | { kind: 'curve'; w: WireItem }
       let mode: Mode
       if (item.kind === 'wire') {
         const end = wireEndAt(item, startScene)
-        mode = end == null ? { kind: 'move' } : { kind: 'wireEnd', w: item, end }
+        if (end != null) {
+          const others = ed.jointOf(item, end)
+          mode = others ? { kind: 'joint', joint: [{ w: item, end }, ...others] } : { kind: 'wireEnd', w: item, end }
+        } else if (e.altKey) mode = { kind: 'move' }
+        else mode = ed.curvy !== modKey(e) ? { kind: 'curve', w: item } : { kind: 'bend', w: item }
       } else if (item.kind === 'part') {
         const c = ed.connectorAt(item, startScene)
         mode = c ? { kind: 'newWire', from: c.center, fromMi: item.mi } : { kind: 'move' }
@@ -57,6 +71,7 @@ export function attachInteractions(stage: SVGSVGElement, getEditor: () => Editor
 
       let started = false
       let mover: ReturnType<Editor['beginMove']> | null = null
+      let curver: ReturnType<Editor['beginCurve']> | null = null
       let wire: WireItem | null = null
       stage.classList.add('dragging')
 
@@ -67,6 +82,8 @@ export function attachInteractions(stage: SVGSVGElement, getEditor: () => Editor
           ed.checkpoint()
           if (mode.kind === 'move') mover = ed.beginMove(item)
           if (mode.kind === 'wireEnd') wire = mode.w
+          if (mode.kind === 'bend') mode = { kind: 'joint', joint: ed.splitWire(mode.w, startScene) }
+          if (mode.kind === 'curve') curver = ed.beginCurve(mode.w, startScene)
           if (mode.kind === 'newWire') {
             wire = ed.newWire(mode.from, mode.from)
             ed.sketch.items.push(wire)
@@ -75,6 +92,8 @@ export function attachInteractions(stage: SVGSVGElement, getEditor: () => Editor
           }
           ed.select(mode.kind === 'wireEnd' ? mode.w.mi : item.mi)
         }
+        if (mode.kind === 'joint') return ed.moveJoint(mode.joint, ed.toScene(ev))
+        if (mode.kind === 'curve') return curver!.move(ed.toScene(ev))
         const p = ed.toScene(ev)
         if (mode.kind === 'move') {
           mover!.move({ x: p.x - startScene.x, y: p.y - startScene.y }, item.kind === 'part' && !ev.altKey)
@@ -93,6 +112,7 @@ export function attachInteractions(stage: SVGSVGElement, getEditor: () => Editor
         stage.removeEventListener('pointercancel', up)
         stage.classList.remove('dragging')
         ed.showHover()
+        curver?.end()
         if (!started) {
           ed.select(item.mi)
           return
@@ -117,6 +137,24 @@ export function attachInteractions(stage: SVGSVGElement, getEditor: () => Editor
     { capture: true },
   )
 
+  // Double-click a bendpoint to remove it, or a wire to add one.
+  stage.addEventListener('dblclick', (e) => {
+    const ed = getEditor()
+    // Pointer capture retargets clicks to the stage; look up what's actually under the cursor.
+    const item = itemAt(document.elementFromPoint(e.clientX, e.clientY))
+    if (!ed || item?.kind !== 'wire') return
+    const p = ed.toScene(e)
+    const end = wireEndAt(item, p)
+    if (end != null) {
+      ed.mergeAt(item, end)
+      return
+    }
+    ed.checkpoint()
+    ed.splitWire(item, p)
+    ed.select(item.mi)
+    ed.committed()
+  })
+
   // Hover: show which connector a drag would start from.
   stage.addEventListener('pointermove', (e) => {
     const ed = getEditor()
@@ -134,6 +172,7 @@ export function attachInteractions(stage: SVGSVGElement, getEditor: () => Editor
       ed.showHover(over ? ed.connectorAt(item, p) ?? scene.connectors(item)[end!] : undefined)
     } else ed.showHover()
     stage.classList.toggle('over-connector', over)
+    stage.classList.toggle('over-wire', item?.kind === 'wire' && !over)
   })
   stage.addEventListener('pointerleave', () => getEditor()?.showHover())
 }

@@ -82,6 +82,7 @@ const inspector = new Inspector($('inspector'), {
   remove: () => editor?.deleteSelected(),
   wireColor: (hex) => editor?.setWireColor(hex),
   addPart: (id) => addPartAtCentre(id),
+  setCurvy: (on) => editor?.setCurvy(on),
 })
 
 function showSelection(mi: number | null) {
@@ -90,27 +91,31 @@ function showSelection(mi: number | null) {
   const item = ed.item(mi)
   if (!item) {
     selBox.setAttribute('visibility', 'hidden')
-    inspector.showSketch(ed.sketch, scene.skipped)
+    inspector.showSketch(ed.sketch, scene.skipped, ed.wireCount())
     return
   }
   bin.clearSelection()
-  inspector.showItem(item, item.kind === 'part' ? scene.def(item) : undefined, scene.editable(item))
+  inspector.showItem(
+    item,
+    item.kind === 'part' ? scene.def(item) : undefined,
+    scene.editable(item),
+    item.kind === 'wire' ? { chain: ed.chainOf(item), curvy: ed.curvy } : undefined,
+  )
   placeSelection()
 }
 
 function placeSelection() {
-  const mi = editor?.selected
-  const g = mi == null ? null : scene.node(mi)
+  const nodes = (editor?.selectionMis() ?? []).map((mi) => scene.node(mi)).filter((n): n is SVGGElement => !!n)
   const m = stage.getScreenCTM()
-  if (!g || !m) {
+  if (!nodes.length || !m) {
     selBox.setAttribute('visibility', 'hidden')
     return
   }
-  // Screen rect of the item -> scene coordinates.
-  const r = g.getBoundingClientRect()
+  // Screen rect of the selection (a wire may be several pieces) -> scene coordinates.
+  const rs = nodes.map((n) => n.getBoundingClientRect())
   const inv = m.inverse()
-  const a = new DOMPoint(r.left, r.top).matrixTransform(inv)
-  const b = new DOMPoint(r.right, r.bottom).matrixTransform(inv)
+  const a = new DOMPoint(Math.min(...rs.map((r) => r.left)), Math.min(...rs.map((r) => r.top))).matrixTransform(inv)
+  const b = new DOMPoint(Math.max(...rs.map((r) => r.right)), Math.max(...rs.map((r) => r.bottom))).matrixTransform(inv)
   const pad = 4 / viewport.scale
   selBox.setAttribute('x', String(a.x - pad))
   selBox.setAttribute('y', String(a.y - pad))
@@ -131,8 +136,9 @@ function refreshChrome() {
   document.title = `${ed.dirty ? '• ' : ''}${title} – Wirebench`
   showSelection(ed.selected)
   const parts = ed.sketch.items.filter((i) => i.kind === 'part').length - scene.skipped.length
-  const wires = ed.sketch.items.filter((i) => i.kind === 'wire').length
-  setStatus(`${title}${ed.dirty ? ' (unsaved)' : ''}: ${parts} parts and ${wires} wires`)
+  const wires = ed.wireCount()
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+  setStatus(`${title}${ed.dirty ? ' (unsaved)' : ''}: ${plural(parts, 'part')} and ${plural(wires, 'wire')}`)
 }
 
 // ---------- opening, new, saving ----------
@@ -330,6 +336,7 @@ function baseCommands(): Command[] {
     { id: 'save', label: 'Save as .fzz', group: 'Actions', icon: 'save', hint: `${MOD}S`, run: save },
     { id: 'undo', label: 'Undo', group: 'Actions', icon: 'undo', hint: `${MOD}Z`, run: () => editor?.undo() },
     { id: 'redo', label: 'Redo', group: 'Actions', icon: 'redo', hint: `⇧${MOD}Z`, run: () => editor?.redo() },
+    { id: 'curvy', label: 'Curvy wires: turn on or off', group: 'Actions', icon: 'cable', run: () => editor?.setCurvy(!editor.curvy) },
     { id: 'fit', label: 'Fit sketch to screen', group: 'Actions', icon: 'fit', hint: 'F', run: fit },
     { id: 'bin', label: 'Show or hide the parts bin', group: 'Actions', icon: 'panelLeft', hint: 'B', run: () => setPanel('bin', !panelOpen('bin')) },
     { id: 'insp', label: 'Show or hide the inspector', group: 'Actions', icon: 'panelRight', hint: 'I', run: () => setPanel('inspector', !panelOpen('inspector')) },

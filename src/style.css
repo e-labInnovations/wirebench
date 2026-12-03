@@ -573,3 +573,10 @@ circle.mark-on, circle.mark-off { stroke: #fff; stroke-width: 0.6; }
 .howto li { display: flex; justify-content: space-between; gap: 10px; }
 .tile { cursor: grab; }
 #stage.over-connector .item:hover { filter: none; }
+#stage.over-wire, #stage.over-wire .item { cursor: copy; }
+.switch { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; user-select: none; }
+.switch input { appearance: none; width: 30px; height: 18px; border-radius: 9px; background: var(--line-strong); position: relative; cursor: pointer; margin: 0; transition: background 120ms; }
+.switch input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 120ms; box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); }
+.switch input:checked { background: var(--blue); }
+.switch input:checked::after { transform: translateX(12px); }
+.mark-joint { fill: #fff; stroke: #5b6474; stroke-width: 0.8; pointer-events: none; }

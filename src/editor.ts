@@ -5,8 +5,12 @@ import { allModelIndexes } from './sketch'
 import type { ConnectorPos, Scene } from './scene'
 import { resolvePart } from './library'
 import { recomputeLinks, connectedSet } from './connect'
-import { contains, dist, matrixToTransform, partMatrix, partBox, wireEnds, type Rect } from './geometry'
+import {
+  bendThrough, contains, dist, isStraight, matrixToTransform, nearestT, partBox, partMatrix, similarity, splitBezier,
+  wireBezier, wireEnds, type Bezier, type Rect,
+} from './geometry'
 import { preparePartSvg, svgEl, DPI } from './partsvg'
+import { store } from './ui/store'
 
 const GRID = DPI * 0.1
 const SNAP = 7
@@ -42,6 +46,8 @@ export class Editor {
   dirty = false
   /** Items changed since the file was read; their connections get re-detected. */
   touched = new Set<number>()
+  /** Fritzing's "curvy wires" setting: plain drag on a wire curves it instead of adding a bendpoint. */
+  curvy = store.get('curvy') === '1'
   private undoStack: Snapshot[] = []
   private redoStack: Snapshot[] = []
   private scene: Scene
@@ -133,6 +139,12 @@ export class Editor {
     this.committed()
   }
 
+  setCurvy(on: boolean) {
+    this.curvy = on
+    store.set('curvy', on ? '1' : '0')
+    this.on.change()
+  }
+
   /** Forget undo history and mark as saved (e.g. for a freshly created sketch). */
   resetHistory() {
     this.undoStack = []
@@ -167,7 +179,7 @@ export class Editor {
   select(mi: number | null) {
     this.selected = mi
     for (const el of this.stage.querySelectorAll('#layer > .selected')) el.classList.remove('selected')
-    if (mi != null) this.scene.node(mi)?.classList.add('selected')
+    for (const x of this.selectionMis(mi)) this.scene.node(x)?.classList.add('selected')
     this.on.select(mi)
   }
 
@@ -182,7 +194,10 @@ export class Editor {
       for (const c of this.scene.connectors(item)) {
         const linked = on.has(`${c.mi}:${c.cid}`)
         if (item.kind === 'wire') {
-          this.marks.append(svgEl('circle', { cx: c.center.x, cy: c.center.y, r: Math.max(1.6, 2.2 * s), class: linked ? 'mark-on' : 'mark-off' }))
+          // Bendpoints get a quiet dot; real ends show connected (green) or loose (red).
+          const joint = this.jointOf(item, c.cid === 'connector1' ? 1 : 0)
+          const cls = joint ? 'mark-joint' : linked ? 'mark-on' : 'mark-off'
+          this.marks.append(svgEl('circle', { cx: c.center.x, cy: c.center.y, r: Math.max(1.4, (joint ? 1.7 : 2.2) * s), class: cls }))
         } else if (linked) {
           const r = shrink(c.rect)
           this.marks.append(svgEl('rect', { x: r.x, y: r.y, width: r.w, height: r.h, class: 'mark-on' }))
@@ -266,10 +281,17 @@ export class Editor {
   }
 
   // ---------- changing ----------
+  /** Delete the selection. A wire goes with every piece joined to it at bendpoints. */
   deleteSelected() {
     const it = this.item(this.selected)
     if (!it || !this.scene.editable(it)) return
     this.checkpoint()
+    for (const x of it.kind === 'wire' ? this.chainOf(it) : [it]) this.removeItem(x)
+    this.select(null)
+    this.committed()
+  }
+
+  private removeItem(it: Item) {
     this.sketch.items = this.sketch.items.filter((i) => i !== it)
     if (it.el) this.sketch.removed.add(it.mi)
     for (const other of this.sketch.items) {
@@ -278,8 +300,6 @@ export class Editor {
     }
     this.touched.delete(it.mi)
     this.scene.remove(it.mi)
-    this.select(null)
-    this.committed()
   }
 
   rotateSelected(deg = 90) {
@@ -301,14 +321,173 @@ export class Editor {
     this.committed()
   }
 
+  /** Recolour the selected wire, all of its pieces. */
   setWireColor(color: string) {
     const it = this.item(this.selected)
     if (!it || it.kind !== 'wire') return
     this.checkpoint()
-    it.color = color
-    this.scene.draw(it)
+    for (const w of this.chainOf(it)) {
+      w.color = color
+      this.scene.draw(w)
+    }
     this.select(it.mi)
     this.committed()
+  }
+
+  // ---------- wires: bendpoints and curves ----------
+  /**
+   * The wire ends joined to this end at a bendpoint: the end connects only to other
+   * wires (not to a pin). Null when it is not a bendpoint.
+   */
+  jointOf(w: WireItem, end: 0 | 1): { w: WireItem; end: 0 | 1 }[] | null {
+    const links = w.links.get(`connector${end}`) ?? []
+    if (!links.length) return null
+    const out: { w: WireItem; end: 0 | 1 }[] = []
+    for (const l of links) {
+      const o = this.item(l.mi)
+      if (o?.kind !== 'wire') return null
+      out.push({ w: o, end: endOf(l.cid) })
+    }
+    return out
+  }
+
+  /** Every wire piece joined to this one through bendpoints, in order along the wire. */
+  chainOf(w: WireItem): WireItem[] {
+    const seen = new Set<WireItem>([w])
+    const queue = [w]
+    while (queue.length) {
+      const cur = queue.shift()!
+      for (const end of [0, 1] as const) {
+        for (const j of this.jointOf(cur, end) ?? []) {
+          if (!seen.has(j.w)) {
+            seen.add(j.w)
+            queue.push(j.w)
+          }
+        }
+      }
+    }
+    return [...seen]
+  }
+
+  /** Number of whole wires (pieces joined at bendpoints count once). */
+  wireCount(): number {
+    const seen = new Set<WireItem>()
+    let n = 0
+    for (const i of this.sketch.items) {
+      if (i.kind !== 'wire' || seen.has(i)) continue
+      n++
+      for (const w of this.chainOf(i)) seen.add(w)
+    }
+    return n
+  }
+
+  /** Items to outline when `mi` is selected: a whole wire chain, or just the item. */
+  selectionMis(mi: number | null = this.selected): number[] {
+    const it = this.item(mi)
+    if (!it) return []
+    return it.kind === 'wire' ? this.chainOf(it).map((w) => w.mi) : [it.mi]
+  }
+
+  /**
+   * Add a bendpoint to a wire at the point nearest p, splitting it in two pieces joined
+   * end to end (how Fritzing stores bendpoints). Returns the joint, for dragging.
+   */
+  splitWire(w: WireItem, p: Point): { w: WireItem; end: 0 | 1 }[] {
+    const bz = wireBezier(w)
+    const t = Math.min(0.95, Math.max(0.05, nearestT(bz, p)))
+    const [a, b] = splitBezier(bz, t)
+    const curved = !!w.cp
+    const w2 = this.newWire(a.p3, b.p3, w.color)
+    w2.width = w.width
+    w2.z = w.z
+    setWireGeom(w, a, curved)
+    setWireGeom(w2, b, curved)
+
+    // w's far end and whatever it was connected to now belong to w2.
+    const far = w.links.get('connector1') ?? []
+    w2.links.set('connector1', far.map((l) => ({ ...l })))
+    for (const l of far) {
+      const o = this.item(l.mi)
+      if (!o || o.kind === 'note') continue
+      const back = o.links.get(l.cid) ?? []
+      o.links.set(l.cid, back.map((x) => (x.mi === w.mi && x.cid === 'connector1' ? { mi: w2.mi, cid: 'connector1' } : x)))
+    }
+    w.links.set('connector1', [{ mi: w2.mi, cid: 'connector0' }])
+    w2.links.set('connector0', [{ mi: w.mi, cid: 'connector1' }])
+
+    this.sketch.items.splice(this.sketch.items.indexOf(w) + 1, 0, w2)
+    this.touched.add(w.mi)
+    this.touched.add(w2.mi)
+    this.scene.draw(w)
+    this.scene.draw(w2)
+    return [{ w, end: 1 }, { w: w2, end: 0 }]
+  }
+
+  /** Remove the bendpoint at this wire end, joining the two pieces into one straight wire. */
+  mergeAt(w: WireItem, end: 0 | 1): boolean {
+    const joint = this.jointOf(w, end)
+    if (!joint || joint.length !== 1) return false
+    const { w: o, end: oe } = joint[0]
+    if (o === w) return false
+    this.checkpoint()
+    const keepEnd: 0 | 1 = end === 1 ? 0 : 1
+    const ends = wireEnds(w)
+    const oEnds = wireEnds(o)
+    const keepPt = ends[keepEnd]
+    const farPt = oEnds[oe === 0 ? 1 : 0]
+    const farCid = `connector${oe === 0 ? 1 : 0}`
+    const farLinks = (o.links.get(farCid) ?? []).map((l) => ({ ...l }))
+    const keepLinks = w.links.get(`connector${keepEnd}`) ?? []
+
+    // Lay the merged wire out from w's kept end to o's far end.
+    const [p0, p3] = keepEnd === 0 ? [keepPt, farPt] : [farPt, keepPt]
+    setWireGeom(w, { p0, c1: p0, c2: p3, p3 }, false)
+    const newFarCid = keepEnd === 0 ? 'connector1' : 'connector0'
+    w.links = new Map([
+      [`connector${keepEnd}`, keepLinks],
+      [newFarCid, farLinks],
+    ])
+    for (const l of farLinks) {
+      const t = this.item(l.mi)
+      if (!t || t.kind === 'note') continue
+      const back = t.links.get(l.cid) ?? []
+      t.links.set(l.cid, back.map((x) => (x.mi === o.mi && x.cid === farCid ? { mi: w.mi, cid: newFarCid } : x)))
+    }
+    this.removeItem(o)
+    this.touched.add(w.mi)
+    this.scene.draw(w)
+    this.select(w.mi)
+    this.committed()
+    return true
+  }
+
+  /** Start bending a wire into a curve through the drag point. */
+  beginCurve(w: WireItem, from: Point) {
+    const start = wireBezier(w)
+    const t = Math.min(0.9, Math.max(0.1, nearestT(start, from)))
+    this.touched.add(w.mi)
+    return {
+      move: (p: Point) => {
+        setWireGeom(w, bendThrough(start, t, p), true)
+        this.scene.updatePosition(w)
+      },
+      end: () => {
+        // Dragged back to straight: store as a plain wire.
+        if (w.cp && isStraight(wireBezier(w))) {
+          w.cp = undefined
+          this.scene.updatePosition(w)
+        }
+      },
+    }
+  }
+
+  /** Move a set of wire ends together (a bendpoint). */
+  moveJoint(joint: { w: WireItem; end: 0 | 1 }[], p: Point) {
+    for (const { w, end } of joint) {
+      this.touched.add(w.mi)
+      setWireEnd(w, end, p)
+      this.scene.updatePosition(w)
+    }
   }
 
   nudge(dx: number, dy: number) {
@@ -340,9 +519,9 @@ export class Editor {
     // Wire ends attached to moving items.
     const ends: { w: WireItem; end: 0 | 1; start: Point }[] = []
     const wholeWires: { w: WireItem; start: Point }[] = []
-    if (primary.kind !== 'wire') {
+    {
       for (const w of this.sketch.items) {
-        if (w.kind !== 'wire') continue
+        if (w.kind !== 'wire' || moving.has(w.mi)) continue
         const e = wireEnds(w)
         const att = ([0, 1] as const).filter((k) => (w.links.get(`connector${k}`) ?? []).some((l) => moving.has(l.mi)))
         if (att.length === 2) wholeWires.push({ w, start: { ...w.pos } })
@@ -415,17 +594,36 @@ export class Editor {
   }
 }
 
-/** Move one end of a wire, keeping Fritzing's layout: pos is end 0, p1 is (0,0). */
+/**
+ * Move one end of a wire, keeping Fritzing's layout: pos is end 0, p1 is (0,0).
+ * A curve keeps its shape: its control points move, turn and scale with the ends.
+ */
 export function setWireEnd(w: WireItem, end: 0 | 1, p: Point) {
-  const [a, b] = wireEnds(w)
-  const e0 = end === 0 ? p : a
-  const e1 = end === 1 ? p : b
-  w.pos = { ...e0 }
-  w.p1 = { x: 0, y: 0 }
-  w.p2 = { x: e1.x - e0.x, y: e1.y - e0.y }
-  // A curve fitted to the old ends no longer fits.
-  w.cp = undefined
+  const old = wireBezier(w)
+  const e0 = end === 0 ? p : old.p0
+  const e1 = end === 1 ? p : old.p3
+  if (!w.cp) {
+    setWireGeom(w, { p0: e0, c1: e0, c2: e1, p3: e1 }, false)
+    return
+  }
+  const map = similarity(old.p0, old.p3, e0, e1)
+  setWireGeom(w, { p0: e0, c1: map(old.c1), c2: map(old.c2), p3: e1 }, true)
 }
+
+/** Set a wire's shape from a scene-space Bezier. */
+export function setWireGeom(w: WireItem, b: Bezier, curved: boolean) {
+  w.pos = { ...b.p0 }
+  w.p1 = { x: 0, y: 0 }
+  w.p2 = { x: b.p3.x - b.p0.x, y: b.p3.y - b.p0.y }
+  w.cp = curved
+    ? [
+        { x: b.c1.x - b.p0.x, y: b.c1.y - b.p0.y },
+        { x: b.c2.x - b.p0.x, y: b.c2.y - b.p0.y },
+      ]
+    : undefined
+}
+
+const endOf = (cid: string): 0 | 1 => (cid === 'connector1' ? 1 : 0)
 
 function shrink(r: Rect): Rect {
   const w = Math.max(r.w, 2)

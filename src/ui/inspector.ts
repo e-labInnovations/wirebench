@@ -1,6 +1,6 @@
 // Right panel: details and actions for the sketch, the selected item, or a library part.
 import { VENDOR, type PartDef, type PartInfo } from '../library'
-import type { Item, Sketch } from '../sketch'
+import type { Item, Sketch, WireItem } from '../sketch'
 import type { Skipped } from '../scene'
 import { DPI } from '../partsvg'
 import { icon, type IconName } from './icons'
@@ -26,6 +26,13 @@ export interface InspectorActions {
   remove: () => void
   wireColor: (hex: string) => void
   addPart: (moduleId: string) => void
+  setCurvy: (on: boolean) => void
+}
+
+export interface WireContext {
+  /** Every piece of the selected wire (joined at bendpoints). */
+  chain: WireItem[]
+  curvy: boolean
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) {
@@ -89,9 +96,9 @@ export class Inspector {
     )
   }
 
-  showSketch(sketch: Sketch, skipped: Skipped[]) {
+  showSketch(sketch: Sketch, skipped: Skipped[], wireCount?: number) {
     const parts = sketch.items.filter((i) => i.kind === 'part').length - skipped.length
-    const wires = sketch.items.filter((i) => i.kind === 'wire').length
+    const wires = wireCount ?? sketch.items.filter((i) => i.kind === 'wire').length
     const notes = sketch.items.filter((i) => i.kind === 'note').length
     const body: Node[] = [
       el('p', 'lead', sketch.name.replace(/\.fzz?$/i, '')),
@@ -127,6 +134,7 @@ export class Inspector {
     for (const [what, how] of [
       ['Add a part', 'Drag it from the parts bin'],
       ['Wire', 'Drag from any pin or breadboard hole'],
+      ['Bend a wire', 'Drag its middle (⌘-drag curves)'],
       ['Move', 'Drag a part; pins snap into holes'],
       ['Rotate', 'R'],
       ['Delete', 'Delete or Backspace'],
@@ -140,7 +148,7 @@ export class Inspector {
     return box
   }
 
-  showItem(item: Item, def: PartDef | undefined, editable: boolean) {
+  showItem(item: Item, def: PartDef | undefined, editable: boolean, wire?: WireContext) {
     if (item.kind === 'part') {
       const t = item.transform
       const deg = t ? Math.round((Math.atan2(t[1], t[0]) * 180) / Math.PI + 360) % 360 : 0
@@ -164,8 +172,20 @@ export class Inspector {
       }
       this.set('Part', ...body)
     } else if (item.kind === 'wire') {
-      const len = Math.hypot(item.p2.x - item.p1.x, item.p2.y - item.p1.y)
-      const ends = ['connector0', 'connector1'].filter((c) => item.links.get(c)?.length).length
+      const chain = wire?.chain ?? [item]
+      const len = chain.reduce((n, w) => n + Math.hypot(w.p2.x - w.p1.x, w.p2.y - w.p1.y), 0)
+      // Ends of the whole wire: piece ends not joined to another piece.
+      const inChain = new Set(chain.map((w) => w.mi))
+      let ends = 0
+      let connected = 0
+      for (const w of chain) {
+        for (const cid of ['connector0', 'connector1']) {
+          const links = w.links.get(cid) ?? []
+          if (links.length && links.every((l) => inChain.has(l.mi))) continue
+          ends++
+          if (links.length) connected++
+        }
+      }
       const swatches = el('div', 'swatches')
       swatches.setAttribute('role', 'radiogroup')
       swatches.setAttribute('aria-label', 'Wire colour')
@@ -180,6 +200,20 @@ export class Inspector {
         b.addEventListener('click', () => this.actions.wireColor(hex))
         swatches.append(b)
       }
+      const curvy = el('label', 'switch')
+      const box = el('input')
+      box.type = 'checkbox'
+      box.checked = !!wire?.curvy
+      box.addEventListener('change', () => this.actions.setCurvy(box.checked))
+      curvy.append(box, el('span', undefined, 'Curvy wires'))
+      const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
+      const tip = el(
+        'p',
+        'muted hint',
+        wire?.curvy
+          ? `Drag a wire to curve it, ${mod}-drag to add a bendpoint. Double-click a bendpoint to remove it.`
+          : `Drag a wire to add a bendpoint, ${mod}-drag to curve it. Double-click a bendpoint to remove it.`,
+      )
       const actions = el('div', 'actions-row')
       actions.append(button('Delete', 'trash', this.actions.remove, { danger: true }))
       this.set(
@@ -189,9 +223,12 @@ export class Inspector {
         swatches,
         rows([
           ['Length', inches(len)],
-          ['Ends connected', `${ends} of 2`],
-          ['Shape', item.cp ? 'Curved' : 'Straight'],
+          ['Pieces', chain.length === 1 ? '1 (no bendpoints)' : `${chain.length} (${chain.length - 1} ${chain.length === 2 ? 'bendpoint' : 'bendpoints'})`],
+          ['Ends connected', `${connected} of ${ends}`],
+          ['Shape', chain.some((w) => w.cp) ? 'Curved' : 'Straight'],
         ]),
+        curvy,
+        tip,
         actions,
       )
     } else {
