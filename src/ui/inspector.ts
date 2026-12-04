@@ -34,6 +34,8 @@ export interface InspectorActions {
   setProp: (name: string, value: string) => void
   /** A generated part's option changed (pins, form, size). */
   pickGenerated: (name: string, value: string) => void
+  setTitle: (title: string) => void
+  setNoteText: (text: string) => void
   wireColor: (hex: string) => void
   addPart: (moduleId: string) => void
   setCurvy: (on: boolean) => void
@@ -102,6 +104,23 @@ function button(label: string, iconName: IconName, onClick: () => void, opts: { 
   if (opts.kbd) b.append(el('kbd', undefined, opts.kbd))
   b.addEventListener('click', onClick)
   return b
+}
+
+/** A label field that saves on Enter or when it loses focus. */
+function labelInput(value: string, onSave: (v: string) => void) {
+  const input = el('input', 'prop-input label-input')
+  input.value = value
+  input.setAttribute('aria-label', 'Label')
+  input.spellcheck = false
+  input.addEventListener('change', () => onSave(input.value))
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') input.blur()
+    if (e.key === 'Escape') {
+      input.value = value
+      input.blur()
+    }
+  })
+  return input
 }
 
 export class Inspector {
@@ -186,7 +205,7 @@ export class Inspector {
         preview(def?.info.bb ?? null),
         el('p', 'lead', part?.resistance ? `${part.resistance} Resistor` : (def?.title ?? item.moduleIdRef)),
         rows([
-          ['Label', item.title],
+          ['Label', editable ? labelInput(item.title, this.actions.setTitle) : item.title],
           ['Family', def?.family || '—'],
           ['Position', `${inches(item.pos.x)}, ${inches(item.pos.y)}`],
           ['Rotation', `${deg}°`],
@@ -267,7 +286,21 @@ export class Inspector {
         actions,
       )
     } else {
-      this.set('Note', el('p', 'lead', item.title), el('p', 'note-body', item.text || 'Empty note'))
+      const area = el('textarea', 'note-edit')
+      area.value = item.text
+      area.rows = 6
+      area.setAttribute('aria-label', 'Note text')
+      area.addEventListener('change', () => this.actions.setNoteText(area.value))
+      const actions = el('div', 'actions-row')
+      actions.append(button('Delete', 'trash', this.actions.remove, { danger: true }))
+      this.set(
+        'Note',
+        rows([['Label', labelInput(item.title, this.actions.setTitle)]]),
+        el('p', 'field-label', 'Text'),
+        area,
+        el('p', 'muted hint', 'Drag the note to move it, its bottom-right corner to resize it.'),
+        actions,
+      )
     }
   }
 

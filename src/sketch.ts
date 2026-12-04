@@ -60,6 +60,8 @@ export interface NoteItem extends Base {
   width: number
   height: number
   text: string
+  /** The text was edited here, so it must be written back (as Qt rich text). */
+  textEdited?: boolean
 }
 
 export type Item = PartItem | WireItem | NoteItem
@@ -184,7 +186,10 @@ export function parseSketch(text: string, name: string, bundled: Sketch['bundled
     if (moduleIdRef === 'NoteModuleID') {
       // Note text is Qt rich-text HTML. Keep only its plain text.
       const html = child(inst, 'text')?.textContent ?? ''
-      const text = new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() ?? ''
+      const body = new DOMParser().parseFromString(html, 'text/html').body
+      // One line per paragraph, as Qt writes them.
+      const paras = Array.from(body.querySelectorAll('p'))
+      const text = (paras.length ? paras.map((p) => p.textContent ?? '').join('\n') : (body.textContent ?? '')).trim()
       items.push({ kind: 'note', ...base, width: num(geo, 'width', 200), height: num(geo, 'height', 100), text })
       continue
     }

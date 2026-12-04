@@ -1,6 +1,6 @@
 // Editing the breadboard view: select, move (with pins snapping into holes), wire,
 // rotate, delete, undo/redo. The model is the Sketch; Scene draws it.
-import type { Item, Leg, Link, PartItem, Point, Sketch, WireItem } from './sketch'
+import type { Item, Leg, Link, NoteItem, PartItem, Point, Sketch, WireItem } from './sketch'
 import { allModelIndexes } from './sketch'
 import type { ConnectorPos, Scene } from './scene'
 import { resolvePart } from './library'
@@ -306,7 +306,7 @@ export class Editor {
   }
 
   private nextZ(layer: string) {
-    const base = layer === 'breadboardbreadboard' ? 1.5 : layer === 'breadboardWire' ? 3.5 : 2.5
+    const base = layer === 'breadboardbreadboard' ? 1.5 : layer === 'breadboardWire' ? 3.5 : layer === 'breadboardNote' ? 6.5 : 2.5
     const same = this.sketch.items.filter((i) => Math.floor(i.z) === Math.floor(base)).map((i) => i.z)
     return same.length ? Math.max(...same) + 0.00001 : base
   }
@@ -603,6 +603,65 @@ export class Editor {
     this.scene.draw(it)
     this.select(mi)
     this.committed()
+  }
+
+  /** Rename an item's label (its instance title). */
+  setTitle(mi: number, title: string) {
+    const it = this.item(mi)
+    const t = title.trim()
+    if (!it || !t || t === it.title) return
+    this.checkpoint()
+    it.title = t
+    this.touched.add(mi)
+    this.select(mi)
+    this.committed()
+  }
+
+  /** Add a note centred on p. */
+  addNote(p: Point, text = 'Note') {
+    this.checkpoint()
+    const note: NoteItem = {
+      kind: 'note',
+      mi: this.nextMi(),
+      title: this.nextTitle('Note'),
+      z: this.nextZ('breadboardNote'),
+      pos: { x: p.x - 100, y: p.y - 50 },
+      width: 200,
+      height: 100,
+      text,
+      textEdited: true,
+    }
+    this.sketch.items.push(note)
+    this.touched.add(note.mi)
+    this.scene.draw(note)
+    this.select(note.mi)
+    this.committed()
+    return note
+  }
+
+  setNoteText(mi: number, text: string) {
+    const it = this.item(mi)
+    if (it?.kind !== 'note' || it.text === text) return
+    this.checkpoint()
+    it.text = text
+    it.textEdited = true
+    this.touched.add(mi)
+    this.scene.draw(it)
+    this.paintSelection()
+    this.committed()
+  }
+
+  /** Drag a note's bottom-right corner to resize it. */
+  beginNoteResize(note: NoteItem) {
+    this.touched.add(note.mi)
+    return {
+      move: (p: Point) => {
+        note.width = Math.max(60, p.x - note.pos.x)
+        note.height = Math.max(40, p.y - note.pos.y)
+        this.scene.draw(note)
+        this.paintSelection()
+      },
+    }
   }
 
   /** Recolour the selected wire, all of its pieces. */

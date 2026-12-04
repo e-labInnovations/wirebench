@@ -32,7 +32,10 @@ export class Viewport {
   /** Fit the given content box with some margin. */
   fit(box: { x: number; y: number; width: number; height: number }) {
     if (!box.width || !box.height) return
-    const m = Math.max(box.width, box.height) * 0.06
+    // Keep ~60 screen px clear on every side, so nothing hides under the zoom controls.
+    const r = this.svg.getBoundingClientRect()
+    const scale = r.width && r.height ? Math.min((r.width - 120) / box.width, (r.height - 120) / box.height) : 1
+    const m = Math.max(Math.max(box.width, box.height) * 0.04, 60 / Math.max(scale, 0.01))
     this.vb = { x: box.x - m, y: box.y - m, w: box.width + 2 * m, h: box.height + 2 * m }
     this.apply()
   }

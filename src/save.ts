@@ -97,6 +97,17 @@ export function serializeSketch(sketch: Sketch, scene: Scene): string {
         }
       } else t?.remove()
       writeConnectors(doc, bb, layerOf(item.mi), partConnectorIds(item, scene), item, layerOf)
+    } else if (item.kind === 'note') {
+      geo.setAttribute('width', fmt(item.width))
+      geo.setAttribute('height', fmt(item.height))
+      if (item.textEdited) {
+        let t = child(inst, 'text')
+        if (!t) {
+          t = doc.createElement('text')
+          child(inst, 'title')!.after(t)
+        }
+        t.textContent = noteHtml(item.text)
+      }
     } else if (item.kind === 'wire') {
       writeWire(doc, bb, geo, item)
       writeConnectors(doc, bb, 'breadboardWire', ['connector0', 'connector1'], item, layerOf)
@@ -118,6 +129,21 @@ function writeProps(doc: XMLDocument, inst: Element, item: PartItem) {
     if (title) title.before(p)
     else inst.append(p)
   }
+}
+
+/** Note text as the Qt rich text Fritzing stores: one paragraph per line. */
+function noteHtml(text: string): string {
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const paras = text.split('\n').map((line) =>
+    line
+      ? `<p style="margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;">${esc(line)}</p>`
+      : '<p style="-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"><br /></p>',
+  )
+  return (
+    '<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd">\n' +
+    '<html><head><meta name="qrichtext" content="1" /><style type="text/css">\np, li { white-space: pre-wrap; }\n</style></head>' +
+    `<body style=" font-family:'Droid Sans'; font-size:9pt; font-weight:400; font-style:normal;">\n${paras.join('\n')}</body></html>`
+  )
 }
 
 function isIdentity(t: number[]) {
@@ -234,7 +260,12 @@ function newInstance(doc: XMLDocument, item: Item, scene: Scene): Element {
     return v
   }
 
-  if (item.kind === 'wire') {
+  if (item.kind === 'note') {
+    inst.setAttribute('moduleIdRef', 'NoteModuleID')
+    inst.setAttribute('modelIndex', String(item.mi))
+    inst.setAttribute('path', ':/resources/parts/core/note.fzp')
+    view('breadboardView', 'breadboardNote')
+  } else if (item.kind === 'wire') {
     inst.setAttribute('moduleIdRef', 'WireModuleID')
     inst.setAttribute('modelIndex', String(item.mi))
     inst.setAttribute('path', ':/resources/parts/core/wire.fzp')

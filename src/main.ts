@@ -100,6 +100,7 @@ function canvasMenu(at: { x: number; y: number }): MenuEntry[] {
   const ed = editor!
   return [
     { label: 'Paste here', kbd: `${MOD}V`, run: () => ed.paste(at), disabled: !ed.hasClipboard },
+    { label: 'Add a note here', icon: 'note', run: () => ed.addNote(at) },
     { label: 'Select all', kbd: `${MOD}A`, run: () => ed.selectAll() },
     'sep',
     { label: 'Fit to screen', kbd: 'F', icon: 'fit', run: fit },
@@ -141,6 +142,8 @@ const inspector = new Inspector($('inspector'), {
     if (!target) return toast(`“${value}” isn’t a valid ${name.toLowerCase()}.`)
     await editor!.swapPart(it.mi, target)
   },
+  setTitle: (title) => editor?.selected != null && editor.setTitle(editor.selected, title),
+  setNoteText: (text) => editor?.selected != null && editor.setNoteText(editor.selected, text),
   setProp: (name, value) => {
     if (editor?.selected != null) editor.setProp(editor.selected, name, value)
   },
@@ -296,6 +299,12 @@ async function save() {
   }
 }
 
+function addNoteAtCentre() {
+  if (!editor) return
+  const r = stage.getBoundingClientRect()
+  editor.addNote(editor.toScene({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }))
+}
+
 async function addPartAtCentre(id: string) {
   if (!editor) await newSketch()
   if (!editor) return
@@ -429,6 +438,7 @@ function baseCommands(): Command[] {
     { id: 'save', label: 'Save as .fzz', group: 'Actions', icon: 'save', hint: `${MOD}S`, run: save },
     { id: 'undo', label: 'Undo', group: 'Actions', icon: 'undo', hint: `${MOD}Z`, run: () => editor?.undo() },
     { id: 'redo', label: 'Redo', group: 'Actions', icon: 'redo', hint: `⇧${MOD}Z`, run: () => editor?.redo() },
+    { id: 'note', label: 'Add a note', group: 'Actions', icon: 'note', run: () => addNoteAtCentre() },
     { id: 'curvy', label: 'Curvy wires: turn on or off', group: 'Actions', icon: 'cable', run: () => editor?.setCurvy(!editor.curvy) },
     { id: 'fit', label: 'Fit sketch to screen', group: 'Actions', icon: 'fit', hint: 'F', run: fit },
     { id: 'bin', label: 'Show or hide the parts bin', group: 'Actions', icon: 'panelLeft', hint: 'B', run: () => setPanel('bin', !panelOpen('bin')) },

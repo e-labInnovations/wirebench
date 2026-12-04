@@ -637,3 +637,19 @@ circle.mark-on, circle.mark-off { stroke: #fff; stroke-width: 0.6; }
 .prop-input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
 .prop-error { margin: -2px 0 0 106px !important; font-size: 12px; color: var(--red); }
 #stage.over-leg, #stage.over-leg .item { cursor: copy; }
+#stage.over-corner, #stage.over-corner .item { cursor: nwse-resize; }
+.note-edit {
+  width: 100%;
+  min-height: 110px;
+  resize: vertical;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--note);
+  border: 1px solid var(--note-line);
+  border-radius: 6px;
+}
+.note-edit:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+.label-input { width: 100%; height: 28px; }
+.props dd .label-input { margin: -4px 0; }

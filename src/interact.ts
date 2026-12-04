@@ -11,7 +11,7 @@
 //   empty canvas     -> pan (handled by Viewport)
 import type { Editor } from './editor'
 import { setWireEnd } from './editor'
-import type { Item, PartItem, Point, WireItem } from './sketch'
+import type { Item, NoteItem, PartItem, Point, WireItem } from './sketch'
 import type { Scene } from './scene'
 import { dist, wireEnds } from './geometry'
 
@@ -60,6 +60,11 @@ export function attachInteractions(
     return it && scene.editable(it) ? it : undefined
   }
 
+  const nearCorner = (n: NoteItem, p: Point) => {
+    const tol = 10 / Math.max(getScale(), 0.5)
+    return Math.abs(p.x - (n.pos.x + n.width)) < tol && Math.abs(p.y - (n.pos.y + n.height)) < tol
+  }
+
   const wireEndAt = (w: WireItem, p: Point): 0 | 1 | null => {
     const tol = Math.max(w.width, 7 / Math.max(getScale(), 0.5))
     const [a, b] = wireEnds(w)
@@ -96,6 +101,7 @@ export function attachInteractions(
         | { kind: 'bend'; w: WireItem }
         | { kind: 'curve'; w: WireItem }
         | { kind: 'leg'; part: PartItem; leg: number; point: number }
+        | { kind: 'noteResize'; note: NoteItem }
         | { kind: 'legBend'; part: PartItem; leg: number; segment: number; at: Point }
       let mode: Mode
       if (item.kind === 'wire') {
@@ -112,12 +118,14 @@ export function attachInteractions(
         if (legHit && 'point' in legHit) mode = { kind: 'leg', part: item, leg: legHit.leg, point: legHit.point }
         else if (legHit) mode = { kind: 'legBend', part: item, ...legHit }
         else mode = c ? { kind: 'newWire', from: c.center, fromMi: item.mi } : { kind: 'move' }
-      } else mode = { kind: 'move' }
+      } else if (item.kind === 'note' && nearCorner(item, startScene)) mode = { kind: 'noteResize', note: item }
+      else mode = { kind: 'move' }
 
       let started = false
       let mover: ReturnType<Editor['beginMove']> | null = null
       let curver: ReturnType<Editor['beginCurve']> | null = null
       let legger: ReturnType<Editor['beginLegDrag']> | null = null
+      let resizer: ReturnType<Editor['beginNoteResize']> | null = null
       let wire: WireItem | null = null
       stage.classList.add('dragging')
 
@@ -139,6 +147,7 @@ export function attachInteractions(
             mode = { kind: 'leg', part: mode.part, leg: mode.leg, point }
           }
           if (mode.kind === 'leg') legger = ed.beginLegDrag(mode.part, mode.leg, mode.point)
+          if (mode.kind === 'noteResize') resizer = ed.beginNoteResize(mode.note)
           if (mode.kind === 'newWire') {
             wire = ed.newWire(mode.from, mode.from)
             ed.sketch.items.push(wire)
@@ -150,6 +159,7 @@ export function attachInteractions(
         if (mode.kind === 'joint') return ed.moveJoint(mode.joint, ed.toScene(ev))
         if (mode.kind === 'curve') return curver!.move(ed.toScene(ev))
         if (mode.kind === 'leg') return legger!.move(ed.toScene(ev), !ev.altKey)
+        if (mode.kind === 'noteResize') return resizer!.move(ed.toScene(ev))
         const p = ed.toScene(ev)
         if (mode.kind === 'move') {
           mover!.move({ x: p.x - startScene.x, y: p.y - startScene.y }, item.kind === 'part' && !ev.altKey)
@@ -284,6 +294,7 @@ export function attachInteractions(
     } else ed.showHover()
     stage.classList.toggle('over-connector', over)
     stage.classList.toggle('over-wire', item?.kind === 'wire' && !over)
+    stage.classList.toggle('over-corner', item?.kind === 'note' && nearCorner(item, p))
   })
   stage.addEventListener('pointerleave', () => getEditor()?.showHover())
 }
