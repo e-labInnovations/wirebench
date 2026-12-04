@@ -66,6 +66,18 @@ browser (a Chromebook, a school lab, a tablet).
   stripboard of any size, generated the same way Fritzing does.
 - Rename parts, add notes to the sketch.
 
+### Design your own parts
+- **Part designer** (**Add part → Design a part…**): fill in a name, the board size and colour,
+  and the pin rows with their labels, and watch a live preview on a 0.1 in grid. Wirebench draws the
+  breadboard, schematic and PCB views and saves the part to **Mine**, or downloads it as a
+  `.fzpz` that also opens in Fritzing.
+- **Ask any AI**: say which part you want (for example "ESP32 DevKit V1 30-pin"), copy the
+  ready-made prompt into ChatGPT, Claude or Gemini, and paste the answer back. The AI only
+  describes the part; Wirebench draws it, so the pins always land 0.1 in apart and plug into a
+  breadboard. If the answer has a mistake, Wirebench lists it and gives you a "please fix" message
+  to send back. No account or API key needed.
+- Parts you design can be opened and edited again; sketches that use them update.
+
 ### Your own parts
 - **Import custom parts** from `.fzpz` files (the format Adafruit, SparkFun and the Fritzing
   forum share parts in): use **Import part** in the parts bin or drop the file on the page.

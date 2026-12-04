@@ -127,6 +127,15 @@ export async function removeUserPart(moduleId: string) {
 }
 
 export const userDef = (moduleId: string) => defs.get(moduleId) ?? null
+
+/** Was this custom part made with the part designer (so it can be edited there)? */
+export const hasUserSpec = (moduleId: string) => !!zips.get(moduleId)?.file('wirebench.json')
+
+/** The designer description saved inside a part made with the part designer, if any. */
+export async function userSpecText(moduleId: string): Promise<string | null> {
+  const f = zips.get(moduleId)?.file('wirebench.json')
+  return f ? f.async('string') : null
+}
 export const userParts = () => [...defs.values()]
 
 /** The part's files, named as they go inside a .fzz. */

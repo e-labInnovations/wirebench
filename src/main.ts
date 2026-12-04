@@ -18,7 +18,10 @@ import { store } from './ui/store'
 import { openMenu, type MenuEntry } from './ui/menu'
 import { bestSwap, displayValue, formatOhms, isResistor, loadPropDefs, parseOhms, propOptions, xmlPropsFor } from './props'
 import { addToIndex, removeFromIndex, type PartInfo } from './library'
-import { importFzpz, removeUserPart } from './userparts'
+import { hasUserSpec, importFzpz, removeUserPart, userSpecText } from './userparts'
+import { Designer } from './designer/ui'
+import { fzpzOf } from './designer/generate'
+import type { PartSpec } from './designer/spec'
 import { fetchRemote, kindOf, normalizeUrl } from './remote'
 import { generatedOptions, generatedSwap, parseGenerated } from './generated'
 
@@ -163,6 +166,8 @@ const inspector = new Inspector($('inspector'), {
     inspector.showNothing()
     setStatus('Removed from My parts.')
   },
+  editUserPart: (id) => void editUserPart(id),
+  canEditUserPart: (id) => hasUserSpec(id),
   setTitle: (title) => editor?.selected != null && editor.setTitle(editor.selected, title),
   setNoteText: (text) => editor?.selected != null && editor.setNoteText(editor.selected, text),
   setProp: (name, value) => {
@@ -370,10 +375,45 @@ async function importParts(files: File[]) {
   setPanel('bin', true)
   inspector.showLibraryPart(last, partIndex[last], !!editor)
 }
+// ---------- part designer ----------
+const designer = new Designer({
+  async save(spec: PartSpec) {
+    const { blob, id, name } = await fzpzOf(spec)
+    spec.id = id // later edits update this same part
+    const def = await importFzpz(new File([blob], name), name)
+    addToIndex(def)
+    if (partIndex) bin.setParts(partIndex)
+    bin.setFilter('mine')
+    bin.reveal(def.moduleId)
+    // Parts already placed in the open sketch pick up the new drawing.
+    if (editor && scene.sketch?.defs.has(def.moduleId)) {
+      scene.sketch.defs.set(def.moduleId, def)
+      scene.redrawAll()
+      editor.drawMarks()
+    }
+    setPanel('bin', true)
+    if (partIndex) inspector.showLibraryPart(def.moduleId, partIndex[def.moduleId], !!editor)
+    setStatus(`Saved “${def.title}” to My parts.`)
+  },
+  async download(spec: PartSpec) {
+    const { blob, name } = await fzpzOf(spec)
+    download(blob, name)
+  },
+})
+
+async function editUserPart(id: string) {
+  const text = await userSpecText(id)
+  if (!text) return toast('This part wasn’t made with the part designer, so it can’t be edited there.')
+  designer.open(JSON.parse(text))
+}
+
 const partFile = $<HTMLInputElement>('part-file')
 $('import-part').addEventListener('click', (e) => {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
   openMenu(r.left, r.bottom + 4, [
+    { label: 'Design a part…', icon: 'design', run: () => designer.open() },
+    { label: 'Design a part with an AI…', run: () => designer.open(undefined, 'ai') },
+    'sep',
     { label: 'From a file…', icon: 'upload', run: () => partFile.click() },
     { label: 'From a link…', icon: 'link', run: () => openLinkDialog('part') },
   ])
@@ -816,6 +856,8 @@ function baseCommands(): Command[] {
     { id: 'fit', label: 'Fit sketch to screen', group: 'Actions', icon: 'fit', hint: 'F', run: fit },
     { id: 'bin', label: 'Show or hide the parts bin', group: 'Actions', icon: 'panelLeft', hint: 'B', run: () => setPanel('bin', !panelOpen('bin')) },
     { id: 'insp', label: 'Show or hide the inspector', group: 'Actions', icon: 'panelRight', hint: 'I', run: () => setPanel('inspector', !panelOpen('inspector')) },
+    { id: 'design-part', label: 'Design a new part', group: 'Actions', icon: 'design', run: () => designer.open() },
+    { id: 'design-part-ai', label: 'Design a part with an AI', group: 'Actions', icon: 'design', run: () => designer.open(undefined, 'ai') },
     { id: 'import-part', label: 'Import a custom part (.fzpz)', group: 'Actions', icon: 'upload', run: () => partFile.click() },
     { id: 'import-part-link', label: 'Import a part from a link', group: 'Actions', icon: 'link', run: () => openLinkDialog('part') },
     { id: 'open-link', label: 'Open a sketch from a link', group: 'Actions', icon: 'link', run: () => openLinkDialog('sketch') },

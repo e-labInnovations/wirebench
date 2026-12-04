@@ -49,6 +49,9 @@ export interface InspectorActions {
   setTitle: (title: string) => void
   /** Forget an imported custom part. */
   removeUserPart: (moduleId: string) => void
+  /** Open a part made with the part designer for editing (null when it wasn't made there). */
+  editUserPart: ((moduleId: string) => void) | null
+  canEditUserPart: (moduleId: string) => boolean
   setNoteText: (text: string) => void
   wireColor: (hex: string) => void
   addPart: (moduleId: string) => void
@@ -485,6 +488,10 @@ export class Inspector {
     ]
     const actions = el('div', 'actions-row')
     actions.append(button('Add to board', 'plus', () => this.actions.addPart(id), { primary: true }))
+    if (info.bin === 'mine' && this.actions.canEditUserPart(id) && this.actions.editUserPart) {
+      const edit = this.actions.editUserPart
+      actions.append(button('Edit in designer', 'design', () => edit(id)))
+    }
     if (info.bin === 'mine') actions.append(button('Remove', 'trash', () => this.actions.removeUserPart(id), { danger: true }))
     body.push(actions)
     if (info.bin === 'mine') body.push(el('p', 'muted hint', 'Imported by you. Kept in this browser, and saved inside any sketch that uses it.'))
