@@ -661,3 +661,42 @@ circle.mark-on, circle.mark-off { stroke: #fff; stroke-width: 0.6; }
 .link-note { font-size: 12.5px; margin: 0 !important; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 .link-dialog .prop-error { margin: 0 !important; }
+
+/* ---------- embed (read-only viewer in an iframe) ---------- */
+.embed body { grid-template-rows: 1fr; }
+.embed .topbar, .embed .rails, .embed .panel, .embed .statusbar, .embed .empty, .embed .scrim, .embed .drop-hint { display: none !important; }
+.embed .workspace, .embed .workspace.no-bin, .embed .workspace.no-inspector, .embed .workspace.no-bin.no-inspector { grid-template-columns: minmax(0, 1fr); }
+.embed #marks, .embed #selection-box, .embed #hover { display: none; }
+.embed #stage .item, .embed.has-sketch #stage .item { cursor: inherit; }
+.embed #stage .item:hover { filter: none; }
+.embed .zoom { right: 10px; bottom: 10px; }
+.embed-open {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 8px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13px;
+  text-decoration: none;
+}
+.embed-open .logo { width: 22px; height: 22px; }
+.embed-open:hover { border-color: var(--blue); }
+.embed-msg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; text-align: center; color: var(--muted); }
+
+/* ---------- embed dialog ---------- */
+.embed-dialog { width: min(640px, calc(100vw - 32px)); }
+.embed-row { grid-template-columns: 96px minmax(0, 1fr); margin-bottom: 4px; }
+.embed-note { font-size: 12.5px; margin: 0 0 10px 106px !important; }
+.embed-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.embed-opts .prop-row { grid-template-columns: 60px minmax(0, 1fr); }
+.embed-code { width: 100%; font: 12px/1.45 ui-monospace, 'SF Mono', Menlo, monospace; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--sunken); color: var(--ink); resize: vertical; }
+.embed-preview iframe { width: 100%; height: 260px; margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--stage); }
+@media (max-width: 560px) { .embed-opts { grid-template-columns: 1fr; } .embed-note { margin-left: 0 !important; } }

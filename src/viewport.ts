@@ -6,6 +6,8 @@ export interface ViewportEvents {
   change?: (scale: number, vb: { x: number; y: number; w: number; h: number }) => void
   /** A press and release without dragging. */
   click?: (target: Element, e: PointerEvent) => void
+  /** False in embeds: plain scrolling scrolls the host page instead of panning. */
+  scrollPans?: boolean
 }
 
 const MIN_SCALE = 0.05
@@ -84,8 +86,10 @@ export class Viewport {
   }
 
   private onWheel(e: WheelEvent) {
+    const zoom = e.ctrlKey || e.metaKey
+    if (!zoom && this.on.scrollPans === false) return // let the page scroll
     e.preventDefault()
-    if (e.ctrlKey || e.metaKey) {
+    if (zoom) {
       // Pinch arrives as ctrl+wheel with small deltas; a mouse wheel with ⌘/Ctrl has big ones.
       this.zoomBy(Math.exp(-e.deltaY * (Math.abs(e.deltaY) < 30 ? 0.01 : 0.002)), e.clientX, e.clientY)
       return

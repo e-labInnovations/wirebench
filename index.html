@@ -157,6 +157,12 @@
           <button class="icon-btn" type="button" data-zoom="fit" aria-label="Fit to screen" title="Fit to screen (F)"><i data-icon="fit"></i></button>
         </div>
 
+        <a class="embed-open" id="embed-open" target="_blank" rel="noopener" hidden>
+          <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="#1A1F2B"/><rect x="12" y="9.5" width="40" height="3.5" rx="1.75" fill="#7A9CFF"/><rect x="12" y="51" width="40" height="3.5" rx="1.75" fill="#FF6B6B"/><path d="M15 20L23.5 43L32 25L40.5 43L49 20" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Open in Wirebench</span>
+        </a>
+        <p class="embed-msg" id="embed-msg" hidden></p>
+
         <div class="drop-hint" id="drop-hint" hidden>
           <div><i data-icon="upload" data-size="28"></i><p>Drop to open</p></div>
         </div>
@@ -200,6 +206,25 @@
           <button class="btn primary" id="link-go" value="go">Import</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog class="about embed-dialog" id="embed-dialog" aria-labelledby="embed-title">
+      <h2 id="embed-title">Embed this sketch</h2>
+      <p id="embed-intro">Paste this code into a blog post, a course page, Notion or any site that accepts HTML. Visitors can pan and zoom the breadboard, and open it in Wirebench.</p>
+      <label class="prop-row embed-row"><span>Sketch link</span><input class="prop-input" id="embed-url" type="url" placeholder="https://github.com/you/repo/blob/main/circuit.fzz" spellcheck="false" /></label>
+      <p class="muted embed-note" id="embed-note"></p>
+      <div class="embed-opts">
+        <label class="prop-row"><span>Height</span><select class="prop-input" id="embed-height"><option>400</option><option selected>500</option><option>600</option><option>800</option></select></label>
+        <label class="prop-row"><span>Theme</span><select class="prop-input" id="embed-theme"><option value="">Match the reader</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      </div>
+      <textarea class="embed-code" id="embed-code" readonly rows="4" aria-label="Embed code"></textarea>
+      <div class="embed-preview" id="embed-preview"></div>
+      <div class="dialog-actions">
+        <button class="btn" type="button" id="embed-preview-btn">Preview</button>
+        <button class="btn" type="button" id="embed-copy-link">Copy link</button>
+        <button class="btn primary" type="button" id="embed-copy">Copy code</button>
+        <button class="btn" type="button" id="embed-close">Close</button>
+      </div>
     </dialog>
 
     <dialog class="about" id="about" aria-labelledby="about-title">

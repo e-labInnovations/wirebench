@@ -85,9 +85,20 @@ For example, [open Fritzing's Button example](https://wirebench.elabins.com/?ope
 A part link asks before adding the part to My parts. Every part drawing is cleaned of scripts
 and external links before it's shown, so opening a link from someone else is safe.
 
-### Export
+### Export, copy and embed
+- **Copy image** (`⇧⌘C`) puts the breadboard on the clipboard, ready to paste into a chat, a doc
+  or slides. **Copy SVG code** for the vector version.
 - Breadboard image as **PNG** (150 or 300 dpi) or **SVG**, for documentation, slides and posts.
 - **Parts list (BOM)** as a printable HTML page with a shopping list, or as CSV for a spreadsheet.
+- **Embed** a breadboard in a blog post, a course page or Notion: **Export → Embed in a web page**
+  writes the `<iframe>` code for a sketch hosted online (for example on GitHub). Readers can pan
+  and zoom, and open it in Wirebench; nothing can be edited.
+
+```html
+<iframe src="https://wirebench.elabins.com/?embed&open=https%3A%2F%2Fgithub.com%2Ffritzing%2Ffritzing-app%2Fblob%2Fdevelop%2Fsketches%2Fcore%2FButton.fzz"
+        title="Button breadboard (Wirebench)" width="100%" height="500"
+        style="border:1px solid #dde1e8;border-radius:8px" loading="lazy" allow="fullscreen"></iframe>
+```
 
 ### Comfortable to use
 - Light and dark themes, a command palette (`⌘K` / `Ctrl+K`) for examples and actions, and
@@ -108,6 +119,7 @@ and external links before it's shown, so opening a link from someone else is saf
 | Command palette | `⌘K` |
 | Select all | `⌘A` |
 | Cut, copy, paste, duplicate | `⌘X`, `⌘C`, `⌘V`, `⌘D` |
+| Copy breadboard image | `⇧⌘C` |
 | Rotate | `R` (`⇧R` the other way) |
 | Flip | `H`, `V` |
 | Lock | `⌘L` |

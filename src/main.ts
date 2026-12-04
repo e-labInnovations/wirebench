@@ -23,7 +23,15 @@ import { fetchRemote, kindOf, normalizeUrl } from './remote'
 import { generatedOptions, generatedSwap, parseGenerated } from './generated'
 
 hydrateIcons()
-initTheme()
+
+/** ?embed: a read-only breadboard viewer for iframes. */
+const EMBED = new URLSearchParams(location.search).has('embed')
+if (EMBED) {
+  document.documentElement.classList.add('embed')
+  // Don't touch the visitor's saved theme from inside someone else's page.
+  const t = new URLSearchParams(location.search).get('theme')
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t
+} else initTheme()
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const stage = document.getElementById('stage') as unknown as SVGSVGElement
@@ -56,6 +64,7 @@ async function pickProp(name: string, value: string) {
 // ---------- canvas ----------
 const zoomLevel = $('zoom-level')
 const viewport = new Viewport(stage, {
+  scrollPans: !EMBED,
   change(scale, vb) {
     zoomLevel.textContent = `${Math.round(scale * 100)}%`
     // Dot grid every 0.1 in, stepping up to 0.5 in when dots would crowd.
@@ -71,7 +80,7 @@ const viewport = new Viewport(stage, {
     if (!target.closest('#layer > .item')) editor?.select(null)
   },
 })
-attachInteractions(stage, () => editor, scene, () => viewport.scale, {
+attachInteractions(stage, () => (EMBED ? null : editor), scene, () => viewport.scale, {
   contextMenu: (x, y, at, onItem) => openMenu(x, y, onItem ? itemMenu() : canvasMenu(at)),
 })
 
@@ -266,6 +275,22 @@ async function showSketch(s: Sketch, opts: { fit?: boolean } = {}) {
   editor.drawMarks()
   editor.select(null)
   refreshChrome()
+  if (EMBED) {
+    // "Open in Wirebench" opens the same sketch in the full editor.
+    const params = new URLSearchParams(location.search)
+    params.delete('embed')
+    params.delete('theme')
+    const a = $<HTMLAnchorElement>('embed-open')
+    a.href = `${location.origin}${location.pathname}?${params}`
+    a.hidden = false
+    $('embed-msg').hidden = true
+  }
+}
+
+function embedMessage(text: string) {
+  const m = $('embed-msg')
+  m.textContent = text
+  m.hidden = false
 }
 
 function confirmDiscard() {
@@ -273,8 +298,9 @@ function confirmDiscard() {
 }
 
 async function open(file: Blob, name: string) {
-  if (!confirmDiscard()) return
+  if (!EMBED && !confirmDiscard()) return
   sketchUrl = null
+  currentExample = null
   setStatus(`Opening ${name}…`)
   try {
     const s = await loadSketchFile(file, name)
@@ -442,16 +468,113 @@ async function exportAs(kind: 'png150' | 'png300' | 'svg' | 'bomHtml' | 'bomCsv'
   }
 }
 
+/** Put the breadboard on the clipboard as a PNG, ready to paste into a chat or a doc. */
+async function copyImage() {
+  if (!editor) return
+  try {
+    // Pass a promise so Safari keeps the click's permission while the image renders.
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': breadboardPng(layer, 150) })])
+    setStatus('Image copied. Paste it into a chat, a doc or slides.')
+  } catch {
+    toast('This browser won’t copy images. Use Export → PNG instead.')
+  }
+}
+
+async function copySvg() {
+  if (!editor) return
+  try {
+    await navigator.clipboard.writeText(breadboardSvg(layer).svg)
+    setStatus('SVG code copied.')
+  } catch {
+    toast('Couldn’t copy to the clipboard.')
+  }
+}
+
 function exportMenu(): MenuEntry[] {
   return [
+    { label: 'Copy image', icon: 'copy', kbd: `⇧${MOD}C`, run: copyImage },
+    { label: 'Copy SVG code', run: copySvg },
+    'sep',
     { label: 'Breadboard image (PNG, 150 dpi)', icon: 'image', run: () => exportAs('png150') },
     { label: 'Breadboard image (PNG, 300 dpi)', run: () => exportAs('png300') },
     { label: 'Breadboard image (SVG)', run: () => exportAs('svg') },
     'sep',
     { label: 'Parts list (HTML, printable)', icon: 'sheet', run: () => exportAs('bomHtml') },
     { label: 'Parts list (CSV, for spreadsheets)', run: () => exportAs('bomCsv') },
+    'sep',
+    { label: 'Embed in a web page…', icon: 'code', run: openEmbed },
   ]
 }
+
+// ---------- embed ----------
+const embedDialog = $<HTMLDialogElement>('embed-dialog')
+const embedUrl = $<HTMLInputElement>('embed-url')
+const embedCode = $<HTMLTextAreaElement>('embed-code')
+const appBase = () => `${location.origin}${location.pathname}`
+
+/** The viewer link for the dialog's current settings, or null without a sketch link. */
+function embedSrc(): string | null {
+  const params = new URLSearchParams()
+  params.set('embed', '')
+  const link = embedUrl.value.trim()
+  if (link.startsWith('example:')) params.set('example', link.slice(8))
+  else if (link) {
+    try {
+      params.set('open', normalizeUrl(link).href)
+    } catch {
+      return null
+    }
+  } else return null
+  const theme = $<HTMLSelectElement>('embed-theme').value
+  if (theme) params.set('theme', theme)
+  return `${appBase()}?${params.toString().replace('embed=&', 'embed&')}`
+}
+
+function refreshEmbed() {
+  const src = embedSrc()
+  const name = (editor?.sketch.name ?? 'sketch').replace(/\.fzz?$/i, '').replace(/"/g, '')
+  embedCode.value = src
+    ? `<iframe src="${src}" title="${name} breadboard (Wirebench)" width="100%" height="${$<HTMLSelectElement>('embed-height').value}" style="border:1px solid #dde1e8;border-radius:8px" loading="lazy" allow="fullscreen"></iframe>`
+    : ''
+  for (const id of ['embed-copy', 'embed-copy-link', 'embed-preview-btn']) $<HTMLButtonElement>(id).disabled = !src
+}
+
+function openEmbed() {
+  const note = $('embed-note')
+  if (currentExample) {
+    embedUrl.value = `example:${currentExample}`
+    note.textContent = 'This is one of Fritzing’s examples, so it embeds by name.'
+  } else if (sketchUrl) {
+    embedUrl.value = sketchUrl
+    note.textContent = 'This sketch was opened from a link, so it can be embedded as it is online.'
+  } else {
+    embedUrl.value = ''
+    note.textContent =
+      'The sketch needs to be online. Save it, put the .fzz on GitHub (or any site that allows downloads), and paste its link here. Unsaved changes aren’t included.'
+  }
+  $('embed-preview').replaceChildren()
+  refreshEmbed()
+  embedDialog.showModal()
+  if (!embedUrl.value) embedUrl.focus()
+}
+
+for (const id of ['embed-url', 'embed-height', 'embed-theme']) $(id).addEventListener('input', refreshEmbed)
+$('embed-close').addEventListener('click', () => embedDialog.close())
+$('embed-copy').addEventListener('click', () =>
+  navigator.clipboard.writeText(embedCode.value).then(() => setStatus('Embed code copied.'), () => embedCode.select()),
+)
+$('embed-copy-link').addEventListener('click', () => {
+  const src = embedSrc()
+  if (src) navigator.clipboard.writeText(src.replace('?embed&', '?')).then(() => setStatus('Link copied.'))
+})
+$('embed-preview-btn').addEventListener('click', () => {
+  const src = embedSrc()
+  if (!src) return
+  const f = document.createElement('iframe')
+  f.src = src
+  f.title = 'Embed preview'
+  $('embed-preview').replaceChildren(f)
+})
 
 $('export-btn').addEventListener('click', (e) => {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
@@ -469,14 +592,18 @@ async function addPartAtCentre(id: string) {
 }
 
 addEventListener('beforeunload', (e) => {
-  if (editor?.dirty) e.preventDefault()
+  if (!EMBED && editor?.dirty) e.preventDefault()
 })
 
 async function openExample(path: string) {
   const res = await fetch(VENDOR + path)
   if (!res.ok) return toast(`Couldn’t load the example ${exampleName(path)}.`)
   await open(await res.blob(), path.split('/').pop()!)
+  currentExample = path.split('/').pop()!.replace(/\.fzz$/, '')
 }
+
+/** The built-in example that's open, if any (embeddable by name). */
+let currentExample: string | null = null
 
 const exampleName = (path: string) => path.split('/').pop()!.replace(/\.fzz$/, '').replace(/_/g, ' ')
 
@@ -592,6 +719,8 @@ function baseCommands(): Command[] {
     { id: 'new', label: 'New sketch', group: 'Actions', icon: 'newFile', run: newSketch },
     { id: 'open', label: 'Open a .fzz file', group: 'Actions', icon: 'open', hint: `${MOD}O`, run: pickFile },
     { id: 'save', label: 'Save as .fzz', group: 'Actions', icon: 'save', hint: `${MOD}S`, run: save },
+    { id: 'copy-image', label: 'Copy breadboard image', group: 'Export', icon: 'copy', hint: `⇧${MOD}C`, run: copyImage },
+    { id: 'embed', label: 'Embed in a web page', group: 'Export', icon: 'code', run: openEmbed },
     { id: 'export-png', label: 'Export breadboard image (PNG)', group: 'Export', icon: 'image', run: () => exportAs('png300') },
     { id: 'export-svg', label: 'Export breadboard image (SVG)', group: 'Export', icon: 'image', run: () => exportAs('svg') },
     { id: 'export-bom', label: 'Export parts list (HTML)', group: 'Export', icon: 'sheet', run: () => exportAs('bomHtml') },
@@ -622,6 +751,13 @@ function findPart() {
 
 // ---------- keyboard ----------
 addEventListener('keydown', (e) => {
+  if (EMBED) {
+    if (e.key === 'f') fit()
+    else if (e.key === '+' || e.key === '=') viewport.zoomBy(1.25)
+    else if (e.key === '-') viewport.zoomBy(0.8)
+    else if (e.key === '0') viewport.zoomTo(1)
+    return
+  }
   const mod = isMac ? e.metaKey : e.ctrlKey
   const key = e.key.toLowerCase()
   const t = e.target as HTMLElement
@@ -633,6 +769,7 @@ addEventListener('keydown', (e) => {
   if (mod && key === 'z') return e.preventDefault(), e.shiftKey ? editor?.redo() : editor?.undo()
   if (mod && key === 'y') return e.preventDefault(), editor?.redo()
   if (mod && key === 'a') return e.preventDefault(), editor?.selectAll()
+  if (mod && e.shiftKey && key === 'c') return e.preventDefault(), void copyImage()
   if (mod && key === 'c') return void editor?.copy()
   if (mod && key === 'x') return e.preventDefault(), editor?.cut()
   if (mod && key === 'v') return e.preventDefault(), editor?.paste()
@@ -726,7 +863,12 @@ Promise.all([loadIndex(), loadExamples(), loadPropDefs()])
     const param = params.get('example')
     const fromUrl = param && examples.find((p) => p.endsWith(`/${param}.fzz`))
     if (fromUrl) openExample(fromUrl)
-    else if (params.get('open')) loadFromLink(params.get('open')!).catch((e: Error) => toast(`Couldn’t open that link. ${e.message}`))
+    else if (params.get('open')) {
+      if (EMBED) embedMessage('Loading the breadboard…')
+      loadFromLink(params.get('open')!).catch((e: Error) =>
+        EMBED ? embedMessage(`Couldn’t load this breadboard. ${e.message}`) : toast(`Couldn’t open that link. ${e.message}`),
+      )
+    } else if (EMBED) embedMessage('Nothing to show: this embed has no sketch link.')
     else if (params.get('part')) {
       // Importing keeps the part in this browser, so ask first.
       const link = params.get('part')!
