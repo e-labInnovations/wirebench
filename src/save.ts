@@ -8,6 +8,7 @@ import type { Item, Link, PartItem, Sketch, WireItem } from './sketch'
 import { child, NORMAL_WIRE_FLAG } from './sketch'
 import type { Scene } from './scene'
 import { userPartFiles } from './userparts'
+import { libraryPartFiles } from './library'
 
 const fmt = (n: number) => String(Math.round(n * 10000) / 10000)
 
@@ -18,9 +19,12 @@ export async function saveSketch(sketch: Sketch, scene: Scene): Promise<Blob> {
   for (const [path, file] of sketch.bundled) zip.file(path, await file.async('uint8array'))
   // Custom parts from "My parts" travel inside the .fzz, as Fritzing stores them.
   const used = new Set(sketch.items.filter((i) => i.kind === 'part').map((i) => (i as PartItem).moduleIdRef))
+  // So do parts from the Adafruit, SparkFun and Seeed libraries, which Fritzing doesn't ship.
   for (const id of used) {
-    if (scene.sketch?.defs.get(id)?.info.bin !== 'mine') continue
-    for (const [name, data] of await userPartFiles(id)) if (!zip.file(name)) zip.file(name, data)
+    const info = scene.sketch?.defs.get(id)?.info
+    if (!info) continue
+    const files = info.bin === 'mine' ? await userPartFiles(id) : info.fzpz ? await libraryPartFiles(info) : []
+    for (const [name, data] of files) if (!zip.file(name)) zip.file(name, data)
   }
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/octet-stream' })
 }

@@ -923,6 +923,8 @@ Object.assign(window, {
     get editor() { return editor },
     scene, save, newSketch,
     serialize: () => editor && serializeSketch(editor.sketch, scene),
+    saveBlob: () => editor && saveSketch(editor.sketch, scene),
+    index: () => partIndex,
     exportSvg: () => breadboardSvg(layer).svg,
     exportPng: async (dpi: number) => { const b = await breadboardPng(layer, dpi); return b.size },
     bom: () => editor && bomHtml(baseName(), bomRows(editor.sketch, scene)),

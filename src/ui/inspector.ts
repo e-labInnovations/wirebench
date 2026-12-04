@@ -1,5 +1,5 @@
 // Right panel: details and actions for the sketch, the selected item, or a library part.
-import { imageUrl, type PartDef, type PartInfo } from '../library'
+import { partImageUrl, type PartDef, type PartInfo } from '../library'
 import type { Item, Sketch, WireItem } from '../sketch'
 import type { Skipped } from '../scene'
 import { DPI } from '../partsvg'
@@ -98,12 +98,12 @@ function rows(pairs: [string, string | Node][]) {
   return dl
 }
 
-function preview(src: string | null) {
+function preview(info: PartInfo | null | undefined) {
   const box = el('div', 'preview')
-  if (src) {
+  if (info?.bb) {
     const img = el('img')
     img.alt = ''
-    img.src = imageUrl(src)
+    partImageUrl(info).then((u) => (img.src = u))
     box.append(img)
   } else {
     box.append(icon('part', 28))
@@ -118,6 +118,17 @@ function button(label: string, iconName: IconName, onClick: () => void, opts: { 
   if (opts.kbd) b.append(el('kbd', undefined, opts.kbd))
   b.addEventListener('click', onClick)
   return b
+}
+
+const BIN_NAMES: Record<string, string> = {
+  core: 'Fritzing core',
+  contrib: 'Fritzing contributed',
+  user: 'Fritzing user',
+  generated: 'Fritzing (generated)',
+  mine: 'My parts',
+  adafruit: 'Adafruit library (CC BY-SA 3.0)',
+  sparkfun: 'SparkFun library (CC BY-SA 4.0)',
+  seeed: 'Seeed Studio library (CC BY-SA 4.0)',
 }
 
 /** A label field that saves on Enter or when it loses focus. */
@@ -216,7 +227,7 @@ export class Inspector {
       const deg = t ? Math.round((Math.atan2(t[1], t[0]) * 180) / Math.PI + 360) % 360 : 0
       const linked = [...item.links.values()].filter((l) => l.length).length
       const body: Node[] = [
-        preview(def?.info.bb ?? null),
+        preview(def?.info),
         el('p', 'lead', part?.resistance ? `${part.resistance} Resistor` : (def?.title ?? item.moduleIdRef)),
         rows([
           ['Label', editable ? labelInput(item.title, this.actions.setTitle) : item.title],
@@ -463,11 +474,11 @@ export class Inspector {
 
   showLibraryPart(id: string, info: PartInfo, canAdd: boolean) {
     const body: Node[] = [
-      preview(info.bb),
+      preview(info),
       el('p', 'lead', info.title),
       rows([
         ['Family', info.family || '—'],
-        ['Bin', info.bin === 'mine' ? 'My parts' : info.bin],
+        ['Bin', BIN_NAMES[info.bin] ?? info.bin],
         ['Module', el('code', undefined, id)],
       ]),
     ]

@@ -1,8 +1,9 @@
 // Builds public/generated/parts.json (moduleId -> part summary) and examples.json
 // from the Fritzing parts library and example sketches in vendor/.
-import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync, statSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { XMLParser } from 'fast-xml-parser'
+import JSZip from 'jszip'
 
 const PARTS = 'vendor/fritzing-parts'
 const APP = 'vendor/fritzing-app/resources/parts'
@@ -108,6 +109,85 @@ for (const { bin, fzpDir, svgRoots } of bins) {
   }
 }
 
+// ---------- vendor part libraries (shipped as .fzpz) ----------
+// The site serves these .fzpz files as they are (about a fifth of the size of their unpacked
+// drawings); the browser unzips a part when it's shown or placed. For them, `fzp` and `bb` are
+// entry names inside the zip, and the zip is bundled into saved sketches as Fritzing doesn't
+// ship these parts itself.
+const LIBS = [
+  { bin: 'adafruit', dir: 'vendor/lib-adafruit' },
+  { bin: 'sparkfun', dir: 'vendor/lib-sparkfun' },
+  { bin: 'seeed', dir: 'vendor/lib-seeed' },
+]
+const SKIP_DIRS = new Set(['.git', '.github', 'obsolete', 'dev', 'templates', 'Bin icons'])
+
+function walk(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    if (SKIP_DIRS.has(name)) continue
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) walk(path, out)
+    else if (/\.fzpz$/i.test(name)) out.push(path)
+  }
+  return out
+}
+
+rmSync('vendor/extracted', { recursive: true, force: true }) // from older builds
+const libStats = {}
+for (const { bin, dir } of LIBS) {
+  if (!existsSync(dir)) continue
+  const s = (libStats[bin] = { fzpz: 0, added: 0, duplicate: 0, broken: 0 })
+  for (const file of walk(dir).sort()) {
+    s.fzpz++
+    try {
+      const zip = await JSZip.loadAsync(readFileSync(file))
+      const fzpName = Object.keys(zip.files).find((f) => /\.fzp$/i.test(f) && !zip.files[f].dir)
+      if (!fzpName) throw new Error('no fzp')
+      const fzpText = await zip.file(fzpName).async('string')
+      const mod = xml.parse(fzpText).module
+      if (!mod?.moduleId) throw new Error('no moduleId')
+      if (parts[mod.moduleId]) {
+        s.duplicate++
+        continue
+      }
+      const views = mod.views ?? {}
+      const image = views.breadboardView?.layers?.image
+      if (!image) throw new Error('no breadboard view')
+      const base = image.split('/').pop()
+      const svgEntry =
+        zip.file(`svg.${image.replace(/\//g, '.')}`) ??
+        zip.file(new RegExp(`(^|[./])${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)).find((f) => !/^svg\.(schematic|pcb|icon)\./.test(f.name.split('/').pop()))
+      if (!svgEntry) throw new Error('no breadboard svg')
+
+      const props = {}
+      const shown = {}
+      for (const p of mod.properties?.property ?? []) {
+        const name = String(p.name ?? '').trim()
+        if (!name) continue
+        props[name.toLowerCase()] = text(p)
+        if (name.toLowerCase() !== 'family' && text(p).length <= 60) shown[name] = text(p)
+      }
+      const legIds = []
+      for (const c of mod.connectors?.connector ?? []) {
+        for (const p of c.views?.breadboardView?.p ?? []) if (p.legId) legIds.push(p.legId)
+      }
+      parts[mod.moduleId] = {
+        bin,
+        fzp: fzpName,
+        title: text(mod.title),
+        family: props.family ?? '',
+        bb: svgEntry.name,
+        icon: null,
+        fzpz: file.replace(/^vendor\//, ''),
+        ...(legIds.length ? { legIds } : {}),
+        ...(Object.keys(shown).length ? { props: shown } : {}),
+      }
+      s.added++
+    } catch {
+      s.broken++
+    }
+  }
+}
+
 const examples = existsSync(SKETCHES)
   ? readdirSync(SKETCHES).filter((f) => f.endsWith('.fzz')).sort()
   : []
@@ -139,4 +219,4 @@ writeFileSync(`${OUT}/properties.json`, JSON.stringify(propDefs))
 writeFileSync(`${OUT}/parts.json`, JSON.stringify(parts))
 writeFileSync(`${OUT}/examples.json`, JSON.stringify(examples.map((f) => `fritzing-app/sketches/core/${f}`)))
 
-console.log(`parts indexed: ${Object.keys(parts).length}`, stats, `examples: ${examples.length}`, `property pickers: ${propDefs.length}`)
+console.log(`parts indexed: ${Object.keys(parts).length}`, stats, libStats, `examples: ${examples.length}`, `property pickers: ${propDefs.length}`)

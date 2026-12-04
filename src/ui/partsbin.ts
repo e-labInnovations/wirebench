@@ -1,14 +1,30 @@
 // Left panel: search and browse the Fritzing parts library.
-import { imageUrl, type PartInfo } from '../library'
+import { partImageUrl, type PartInfo } from '../library'
 
 export const PART_MIME = 'application/x-wirebench-part'
 
 const PAGE = 120
 
+const zipObserver = new IntersectionObserver(
+  (entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue
+      const img = e.target as HTMLImageElement & { _part?: PartInfo }
+      zipObserver.unobserve(img)
+      if (img._part) partImageUrl(img._part).then((u) => (img.src = u))
+    }
+  },
+  { rootMargin: '300px' },
+)
+function lazyZipImage(img: HTMLImageElement, p: PartInfo) {
+  ;(img as HTMLImageElement & { _part?: PartInfo })._part = p
+  zipObserver.observe(img)
+}
+
 /** Ignore leading symbols (`***Unproven***`, `#4`, `_h3`) and push untitled parts to the end. */
 const sortKey = (title: string) => title.replace(/^[^\p{L}\p{N}]+/u, '') || '￿'
 
-export type BinFilter = 'core' | 'contrib' | 'all' | 'mine'
+export type BinFilter = 'core' | 'contrib' | 'adafruit' | 'sparkfun' | 'seeed' | 'all' | 'mine'
 
 export class PartsBin {
   private parts: [string, PartInfo][] = []
@@ -109,7 +125,9 @@ export class PartsBin {
       img.loading = 'lazy'
       img.decoding = 'async'
       img.alt = ''
-      img.src = imageUrl(p.bb!)
+      // Parts inside a .fzpz are unzipped on demand; only once the tile scrolls into view.
+      if (p.fzpz) lazyZipImage(img, p)
+      else partImageUrl(p).then((u) => (img.src = u))
       const cap = document.createElement('span')
       cap.textContent = p.title || 'Untitled part'
       b.append(img, cap)

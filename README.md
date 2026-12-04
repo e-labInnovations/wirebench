@@ -45,8 +45,10 @@ browser (a Chromebook, a school lab, a tablet).
 
 <img src="docs/screenshots/wiring.png" alt="A new sketch with a DIP-8 chip, a green LED, a 330 Ω resistor, a 6-pin header, a straight red wire, a blue wire with a bendpoint and a curved yellow wire" width="900">
 
-- **More than 1,700 parts** from the Fritzing library: Arduino boards, sensors, LEDs,
-  resistors, ICs, displays, motors… Search the parts bin and drag a part onto the board.
+- **Thousands of parts**: the Fritzing library plus the Adafruit, SparkFun and Seeed Studio
+  Fritzing libraries. Arduino boards, ESP8266 and ESP32 boards, Raspberry Pi Pico, sensors,
+  displays, motors, LEDs… Search the parts bin and drag a part onto the board. Parts that Fritzing
+  doesn't ship are saved inside your `.fzz`, so it still opens in Fritzing.
 - **Pins snap into breadboard holes**, and parts plugged into a breadboard move with it.
 - **Wires**: drag from any pin or hole. Drag the middle of a wire to add a bendpoint,
   `⌘`/`Ctrl`-drag to curve it, double-click a bendpoint to remove it. Fritzing's 13 wire colours,
@@ -192,6 +194,12 @@ Parts, example sketches and part data come from the [Fritzing](https://fritzing.
 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). They are fetched at build time
 and served with the site, not stored in this repository. Wirebench is not affiliated with or
 endorsed by the Fritzing project.
+
+Extra parts come from the [Adafruit Fritzing Library](https://github.com/adafruit/Fritzing-Library)
+(CC BY-SA 3.0), [SparkFun Fritzing Parts](https://github.com/sparkfun/Fritzing_Parts) and
+[Seeed Studio Fritzing parts](https://github.com/Seeed-Studio/fritzing_parts) (both
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)), by their respective authors.
+Wirebench isn't affiliated with these companies.
 
 Icons by [Lucide](https://lucide.dev) (ISC). Typeface
 [Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans) (OFL).

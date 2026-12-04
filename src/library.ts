@@ -16,6 +16,8 @@ export interface PartInfo {
   legIds?: string[]
   /** The part's properties from its .fzp (name as written -> value), without family. */
   props?: Record<string, string>
+  /** Vendor-library parts: the original .fzpz under vendor/, bundled into saved sketches. */
+  fzpz?: string
 }
 
 export interface ConnectorDef {
@@ -51,6 +53,40 @@ export const VENDOR = `${import.meta.env.BASE_URL}vendor/`
 
 /** URL for a part image: generated parts carry their SVG inline. */
 export const imageUrl = (path: string) => (path.startsWith('data:') ? path : VENDOR + path)
+
+// ---------- parts inside .fzpz files (Adafruit, SparkFun, Seeed libraries) ----------
+const zipCache = new Map<string, Promise<import('jszip')>>()
+function openZip(path: string) {
+  let z = zipCache.get(path)
+  if (!z) {
+    z = (async () => {
+      const res = await fetch(VENDOR + path)
+      if (!res.ok) throw new Error(`Couldn’t load ${path}`)
+      const JSZip = (await import('jszip')).default
+      return JSZip.loadAsync(await res.arrayBuffer())
+    })()
+    zipCache.set(path, z)
+    z.catch(() => zipCache.delete(path))
+  }
+  return z
+}
+async function zipText(path: string, entry: string): Promise<string | null> {
+  const f = (await openZip(path)).file(entry)
+  return f ? f.async('string') : null
+}
+
+const imageCache = new Map<string, Promise<string>>()
+/** Image URL for any part: a file, an inline SVG, or a drawing inside a .fzpz (unzipped here). */
+export function partImageUrl(info: PartInfo): Promise<string> {
+  if (!info.fzpz || !info.bb) return Promise.resolve(info.bb ? imageUrl(info.bb) : '')
+  const key = `${info.fzpz}#${info.bb}`
+  let u = imageCache.get(key)
+  if (!u) {
+    u = zipText(info.fzpz, info.bb).then((svg) => (svg ? URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })) : ''))
+    imageCache.set(key, u)
+  }
+  return u
+}
 const GENERATED = `${import.meta.env.BASE_URL}generated/`
 
 let index: Record<string, PartInfo> | null = null
@@ -135,6 +171,18 @@ export function parseFzp(text: string, info: PartInfo, svg: string, file: string
   }
 }
 
+/** Files of a vendor-library part, named as they go inside a .fzz (part.*.fzp, svg.*.svg). */
+export async function libraryPartFiles(info: PartInfo): Promise<[string, Uint8Array][]> {
+  if (!info.fzpz) return []
+  const zip = await openZip(info.fzpz)
+  const out: [string, Uint8Array][] = []
+  for (const [name, f] of Object.entries(zip.files)) {
+    const base = name.split('/').pop()!
+    if (!f.dir && /^(part\..+\.fzp|svg\..+\.svg)$/i.test(base)) out.push([base, await f.async('uint8array')])
+  }
+  return out
+}
+
 /** Register a just-imported custom part in the index (it's already resolvable). */
 export function addToIndex(def: PartDef) {
   if (index) index[def.moduleId] = def.info
@@ -151,6 +199,11 @@ export function loadLibraryDef(moduleId: string): Promise<PartDef | null> {
     p = (async () => {
       const info = (await loadIndex())[moduleId]
       if (!info?.bb || info.bin === 'generated') return generatedDef(moduleId)
+      if (info.fzpz) {
+        const [fzp, svg] = await Promise.all([zipText(info.fzpz, info.fzp), zipText(info.fzpz, info.bb)])
+        if (!fzp || !svg) return null
+        return parseFzp(fzp, info, svg, info.fzp.split('/').pop()!.replace(/^part\./, ''))
+      }
       const [fzp, svg] = await Promise.all([fetchText(VENDOR + info.fzp), fetchText(VENDOR + info.bb)])
       if (!fzp || !svg) return null
       return parseFzp(fzp, info, svg, info.fzp.split('/').pop()!)
