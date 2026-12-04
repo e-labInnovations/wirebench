@@ -188,6 +188,20 @@
       </section>
     </noscript>
 
+    <dialog class="about link-dialog" id="link-dialog" aria-labelledby="link-title">
+      <form method="dialog" id="link-form">
+        <h2 id="link-title">Import from a link</h2>
+        <p id="link-hint">Paste a link to a <code>.fzpz</code> part or a <code>.fzz</code> sketch.</p>
+        <input class="prop-input link-input" id="link-url" type="url" placeholder="https://github.com/adafruit/Fritzing-Library/blob/master/parts/…" autocomplete="off" spellcheck="false" required />
+        <p class="muted link-note">Links to files on GitHub work directly. Many forums block downloads by other websites; for those, download the file and drop it on the page.</p>
+        <p class="prop-error" id="link-error" hidden></p>
+        <div class="dialog-actions">
+          <button class="btn" value="cancel" formnovalidate>Cancel</button>
+          <button class="btn primary" id="link-go" value="go">Import</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog class="about" id="about" aria-labelledby="about-title">
       <h2 id="about-title">About Wirebench</h2>
       <p>

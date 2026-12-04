@@ -66,8 +66,24 @@ browser (a Chromebook, a school lab, a tablet).
 ### Your own parts
 - **Import custom parts** from `.fzpz` files (the format Adafruit, SparkFun and the Fritzing
   forum share parts in): use **Import part** in the parts bin or drop the file on the page.
+- Or **import from a link**: paste a GitHub link to a `.fzpz` (for example any part in
+  [Adafruit's Fritzing library](https://github.com/adafruit/Fritzing-Library/tree/master/parts)).
+  Many forums don't allow other websites to download their files; for those, download the file
+  and drop it on the page.
 - They show up under **Mine**, stay in your browser for next time, and are saved inside any
   `.fzz` that uses them, so the sketch opens anywhere, in Wirebench or in Fritzing.
+
+### "Open in Wirebench" links
+Link straight to a sketch or a part hosted on GitHub, from a README, a tutorial or a forum post:
+
+```
+https://wirebench.elabins.com/?open=<link to a .fzz>
+https://wirebench.elabins.com/?part=<link to a .fzpz>
+```
+
+For example, [open Fritzing's Button example](https://wirebench.elabins.com/?open=https%3A%2F%2Fgithub.com%2Ffritzing%2Ffritzing-app%2Fblob%2Fdevelop%2Fsketches%2Fcore%2FButton.fzz).
+A part link asks before adding the part to My parts. Every part drawing is cleaned of scripts
+and external links before it's shown, so opening a link from someone else is safe.
 
 ### Export
 - Breadboard image as **PNG** (150 or 300 dpi) or **SVG**, for documentation, slides and posts.

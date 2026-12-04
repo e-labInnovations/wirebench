@@ -19,6 +19,7 @@ import { openMenu, type MenuEntry } from './ui/menu'
 import { bestSwap, displayValue, formatOhms, isResistor, loadPropDefs, parseOhms, propOptions, xmlPropsFor } from './props'
 import { addToIndex, removeFromIndex, type PartInfo } from './library'
 import { importFzpz, removeUserPart } from './userparts'
+import { fetchRemote, kindOf, normalizeUrl } from './remote'
 import { generatedOptions, generatedSwap, parseGenerated } from './generated'
 
 hydrateIcons()
@@ -273,6 +274,7 @@ function confirmDiscard() {
 
 async function open(file: Blob, name: string) {
   if (!confirmDiscard()) return
+  sketchUrl = null
   setStatus(`Opening ${name}…`)
   try {
     const s = await loadSketchFile(file, name)
@@ -343,7 +345,68 @@ async function importParts(files: File[]) {
   inspector.showLibraryPart(last, partIndex[last], !!editor)
 }
 const partFile = $<HTMLInputElement>('part-file')
-$('import-part').addEventListener('click', () => partFile.click())
+$('import-part').addEventListener('click', (e) => {
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  openMenu(r.left, r.bottom + 4, [
+    { label: 'From a file…', icon: 'upload', run: () => partFile.click() },
+    { label: 'From a link…', icon: 'link', run: () => openLinkDialog('part') },
+  ])
+})
+
+// ---------- links ----------
+/** The link the open sketch came from, for "Copy link". */
+let sketchUrl: string | null = null
+const linkDialog = $<HTMLDialogElement>('link-dialog')
+const linkInput = $<HTMLInputElement>('link-url')
+const linkError = $('link-error')
+
+function openLinkDialog(kind: 'part' | 'sketch') {
+  $('link-title').textContent = kind === 'part' ? 'Import a part from a link' : 'Open a sketch from a link'
+  $('link-go').textContent = kind === 'part' ? 'Import' : 'Open'
+  linkError.hidden = true
+  linkInput.value = ''
+  linkDialog.showModal()
+  linkInput.focus()
+}
+
+$('link-form').addEventListener('submit', async (e) => {
+  if ((e as SubmitEvent).submitter?.getAttribute('value') !== 'go') return
+  e.preventDefault()
+  const go = $<HTMLButtonElement>('link-go')
+  go.disabled = true
+  linkError.hidden = true
+  try {
+    await loadFromLink(linkInput.value)
+    linkDialog.close()
+  } catch (err) {
+    linkError.textContent = (err as Error).message
+    linkError.hidden = false
+  } finally {
+    go.disabled = false
+  }
+})
+
+/** Fetch a link and import it as a part or open it as a sketch, whichever it is. */
+async function loadFromLink(input: string) {
+  setStatus('Downloading…')
+  const file = await fetchRemote(input)
+  const kind = await kindOf(file)
+  if (kind === 'part') await importParts([new File([file.blob], file.name)])
+  else if (kind === 'sketch') {
+    await open(file.blob, file.name)
+    sketchUrl = file.url.href
+  } else throw new Error('That link isn’t a Fritzing part (.fzpz) or sketch (.fzz).')
+}
+
+/** A link that opens the current sketch in Wirebench (only for sketches opened from a link). */
+function copyOpenLink() {
+  if (!sketchUrl) return toast('Only sketches opened from a link can be shared as a link. Save the file and share it instead.')
+  const link = `${location.origin}${location.pathname}?open=${encodeURIComponent(sketchUrl)}`
+  navigator.clipboard.writeText(link).then(
+    () => setStatus('Link copied. Anyone can open this sketch in Wirebench with it.'),
+    () => toast(link),
+  )
+}
 partFile.addEventListener('change', () => {
   importParts([...(partFile.files ?? [])])
   partFile.value = ''
@@ -541,6 +604,9 @@ function baseCommands(): Command[] {
     { id: 'bin', label: 'Show or hide the parts bin', group: 'Actions', icon: 'panelLeft', hint: 'B', run: () => setPanel('bin', !panelOpen('bin')) },
     { id: 'insp', label: 'Show or hide the inspector', group: 'Actions', icon: 'panelRight', hint: 'I', run: () => setPanel('inspector', !panelOpen('inspector')) },
     { id: 'import-part', label: 'Import a custom part (.fzpz)', group: 'Actions', icon: 'upload', run: () => partFile.click() },
+    { id: 'import-part-link', label: 'Import a part from a link', group: 'Actions', icon: 'link', run: () => openLinkDialog('part') },
+    { id: 'open-link', label: 'Open a sketch from a link', group: 'Actions', icon: 'link', run: () => openLinkDialog('sketch') },
+    { id: 'copy-link', label: 'Copy an “Open in Wirebench” link', group: 'Actions', icon: 'link', run: copyOpenLink },
     { id: 'find-part', label: 'Search the parts library', group: 'Actions', icon: 'part', hint: '/', run: findPart },
     { id: 'about', label: 'About Wirebench and credits', group: 'Help', icon: 'info', run: openAbout },
     { id: 'theme-system', label: 'Theme: match system', group: 'Theme', icon: 'system', run: () => applyTheme('system') },
@@ -660,7 +726,20 @@ Promise.all([loadIndex(), loadExamples(), loadPropDefs()])
     const param = params.get('example')
     const fromUrl = param && examples.find((p) => p.endsWith(`/${param}.fzz`))
     if (fromUrl) openExample(fromUrl)
-    else if (params.has('new')) newSketch()
+    else if (params.get('open')) loadFromLink(params.get('open')!).catch((e: Error) => toast(`Couldn’t open that link. ${e.message}`))
+    else if (params.get('part')) {
+      // Importing keeps the part in this browser, so ask first.
+      const link = params.get('part')!
+      let host = link
+      try {
+        host = normalizeUrl(link).hostname
+      } catch {
+        /* shown as given */
+      }
+      if (confirm(`Add the part from ${host} to My parts?`)) {
+        loadFromLink(link).catch((e: Error) => toast(`Couldn’t import that part. ${e.message}`))
+      }
+    } else if (params.has('new')) newSketch()
   })
   .catch((e: Error) => {
     setStatus('The parts library didn’t load.')

@@ -86,6 +86,7 @@ export function preparePartSvg(text: string, prefix: string, legIds: string[] = 
     leg.remove()
   }
 
+  sanitize(root)
   scopeIdsAndClasses(root, prefix)
 
   const el = document.importNode(root, true) as unknown as SVGSVGElement
@@ -97,6 +98,29 @@ export function preparePartSvg(text: string, prefix: string, legIds: string[] = 
   el.setAttribute('preserveAspectRatio', 'none')
   el.removeAttribute('id')
   return { el, width, height, legStyles }
+}
+
+/**
+ * Part SVGs can come from anywhere (a .fzz, a .fzpz, a link), and they are inlined into the
+ * page, so strip anything that could run code or load from elsewhere.
+ */
+const UNSAFE_TAGS = ['script', 'foreignObject', 'iframe', 'object', 'embed', 'audio', 'video', 'handler', 'listener']
+export function sanitize(root: Element) {
+  for (const tag of UNSAFE_TAGS) for (const el of Array.from(root.getElementsByTagName(tag))) el.remove()
+  for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase()
+      const value = attr.value.trim().toLowerCase()
+      if (name.startsWith('on')) el.removeAttribute(attr.name)
+      else if ((name === 'href' || name.endsWith(':href')) && !value.startsWith('#') && !value.startsWith('data:image/')) {
+        el.removeAttribute(attr.name)
+      } else if (/javascript:|expression\(|url\(\s*['"]?\s*(https?:|\/\/)/.test(value)) el.removeAttribute(attr.name)
+    }
+  }
+  // <style> blocks: drop imports and remote URLs.
+  for (const st of Array.from(root.getElementsByTagName('style'))) {
+    st.textContent = (st.textContent ?? '').replace(/@import[^;]*;?/gi, '').replace(/url\(\s*['"]?\s*(https?:|\/\/)[^)]*\)/gi, 'none')
+  }
 }
 
 /**

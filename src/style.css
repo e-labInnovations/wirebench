@@ -656,3 +656,8 @@ circle.mark-on, circle.mark-off { stroke: #fff; stroke-width: 0.6; }
 .panel-head { gap: 8px; }
 .panel-head .bin-count { margin-left: auto; }
 .bin-import { font-size: 12px; }
+.link-dialog form { margin: 0; display: grid; gap: 10px; }
+.link-input { width: 100%; height: 36px; font-size: 14px; }
+.link-note { font-size: 12.5px; margin: 0 !important; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.link-dialog .prop-error { margin: 0 !important; }
