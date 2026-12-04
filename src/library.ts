@@ -2,6 +2,7 @@
 // and parts bundled inside a .fzz.
 import type { Sketch } from './sketch'
 import { GENERATED_DEFAULTS, generatedDef } from './generated'
+import { loadUserParts, userDef, userParts } from './userparts'
 
 export interface PartInfo {
   bin: string
@@ -58,7 +59,10 @@ export async function loadIndex(): Promise<Record<string, PartInfo>> {
   if (index) return index
   const res = await fetch(`${GENERATED}parts.json`)
   if (!res.ok) throw new Error('The parts index is missing. Run `npm run fetch:parts && npm run index:parts`.')
-  index = (await res.json()) as Record<string, PartInfo>
+  const [data] = await Promise.all([res.json() as Promise<Record<string, PartInfo>>, loadUserParts()])
+  index = data
+  // Custom parts the user imported (.fzpz).
+  for (const def of userParts()) index[def.moduleId] = def.info
   // Parts Fritzing builds in code (pin headers, DIP chips, boards): list the common sizes.
   for (const id of GENERATED_DEFAULTS) {
     const def = generatedDef(id)
@@ -131,6 +135,14 @@ export function parseFzp(text: string, info: PartInfo, svg: string, file: string
   }
 }
 
+/** Register a just-imported custom part in the index (it's already resolvable). */
+export function addToIndex(def: PartDef) {
+  if (index) index[def.moduleId] = def.info
+}
+export function removeFromIndex(moduleId: string) {
+  if (index) delete index[moduleId]
+}
+
 /** Load a library part's definition, independent of any sketch. */
 const libDefs = new Map<string, Promise<PartDef | null>>()
 export function loadLibraryDef(moduleId: string): Promise<PartDef | null> {
@@ -157,7 +169,7 @@ export async function resolvePart(moduleId: string, sketch: Sketch): Promise<Par
   const known = sketch.defs.get(moduleId)
   if (known) return known
   const own = (await bundledParts(sketch)).get(moduleId)
-  const def = own ?? (await loadLibraryDef(moduleId))
+  const def = own ?? userDef(moduleId) ?? (await loadLibraryDef(moduleId))
   if (def) sketch.defs.set(moduleId, def)
   return def
 }

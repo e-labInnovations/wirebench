@@ -17,7 +17,8 @@ import { Inspector } from './ui/inspector'
 import { store } from './ui/store'
 import { openMenu, type MenuEntry } from './ui/menu'
 import { bestSwap, displayValue, formatOhms, isResistor, loadPropDefs, parseOhms, propOptions, xmlPropsFor } from './props'
-import type { PartInfo } from './library'
+import { addToIndex, removeFromIndex, type PartInfo } from './library'
+import { importFzpz, removeUserPart } from './userparts'
 import { generatedOptions, generatedSwap, parseGenerated } from './generated'
 
 hydrateIcons()
@@ -142,6 +143,15 @@ const inspector = new Inspector($('inspector'), {
     const target = generatedSwap(it.moduleIdRef, name, value)
     if (!target) return toast(`“${value}” isn’t a valid ${name.toLowerCase()}.`)
     await editor!.swapPart(it.mi, target)
+  },
+  removeUserPart: async (id) => {
+    const inUse = editor?.sketch.items.some((i) => i.kind === 'part' && i.moduleIdRef === id)
+    if (inUse && !confirm('This part is used in the open sketch. It stays there, but won’t be in the parts bin any more. Remove it?')) return
+    await removeUserPart(id)
+    removeFromIndex(id)
+    if (partIndex) bin.setParts(partIndex)
+    inspector.showNothing()
+    setStatus('Removed from My parts.')
   },
   setTitle: (title) => editor?.selected != null && editor.setTitle(editor.selected, title),
   setNoteText: (text) => editor?.selected != null && editor.setNoteText(editor.selected, text),
@@ -312,6 +322,33 @@ function addNoteAtCentre() {
   editor.addNote(editor.toScene({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }))
 }
 
+// ---------- custom parts ----------
+async function importParts(files: File[]) {
+  let last: string | null = null
+  for (const f of files) {
+    try {
+      const def = await importFzpz(f, f.name)
+      addToIndex(def)
+      last = def.moduleId
+      setStatus(`Added “${def.title}” to My parts.`)
+    } catch (e) {
+      toast(`Couldn’t import ${f.name}. ${(e as Error).message}`)
+    }
+  }
+  if (!last || !partIndex) return
+  bin.setParts(partIndex)
+  bin.setFilter('mine')
+  bin.reveal(last)
+  setPanel('bin', true)
+  inspector.showLibraryPart(last, partIndex[last], !!editor)
+}
+const partFile = $<HTMLInputElement>('part-file')
+$('import-part').addEventListener('click', () => partFile.click())
+partFile.addEventListener('change', () => {
+  importParts([...(partFile.files ?? [])])
+  partFile.value = ''
+})
+
 // ---------- about ----------
 const about = $<HTMLDialogElement>('about')
 const openAbout = () => about.showModal()
@@ -426,7 +463,10 @@ addEventListener('drop', async (e) => {
     if (!added) toast('That part has no breadboard image, so it can’t be placed yet.')
     return
   }
-  const f = e.dataTransfer?.files[0]
+  const files = [...(e.dataTransfer?.files ?? [])]
+  const parts = files.filter((f) => /\.fzpz$/i.test(f.name))
+  if (parts.length) return importParts(parts)
+  const f = files[0]
   if (f) open(f, f.name)
 })
 
@@ -500,6 +540,7 @@ function baseCommands(): Command[] {
     { id: 'fit', label: 'Fit sketch to screen', group: 'Actions', icon: 'fit', hint: 'F', run: fit },
     { id: 'bin', label: 'Show or hide the parts bin', group: 'Actions', icon: 'panelLeft', hint: 'B', run: () => setPanel('bin', !panelOpen('bin')) },
     { id: 'insp', label: 'Show or hide the inspector', group: 'Actions', icon: 'panelRight', hint: 'I', run: () => setPanel('inspector', !panelOpen('inspector')) },
+    { id: 'import-part', label: 'Import a custom part (.fzpz)', group: 'Actions', icon: 'upload', run: () => partFile.click() },
     { id: 'find-part', label: 'Search the parts library', group: 'Actions', icon: 'part', hint: '/', run: findPart },
     { id: 'about', label: 'About Wirebench and credits', group: 'Help', icon: 'info', run: openAbout },
     { id: 'theme-system', label: 'Theme: match system', group: 'Theme', icon: 'system', run: () => applyTheme('system') },

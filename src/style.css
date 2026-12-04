@@ -653,3 +653,6 @@ circle.mark-on, circle.mark-off { stroke: #fff; stroke-width: 0.6; }
 .about a { color: var(--blue); }
 .about form { margin-top: 16px; display: flex; justify-content: flex-end; }
 .noscript { position: fixed; inset: 0; z-index: 50; padding: 48px 24px; background: var(--chrome); color: var(--ink); max-width: 640px; margin: 0 auto; }
+.panel-head { gap: 8px; }
+.panel-head .bin-count { margin-left: auto; }
+.bin-import { font-size: 12px; }

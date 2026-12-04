@@ -63,6 +63,12 @@ browser (a Chromebook, a school lab, a tablet).
   stripboard of any size, generated the same way Fritzing does.
 - Rename parts, add notes to the sketch.
 
+### Your own parts
+- **Import custom parts** from `.fzpz` files (the format Adafruit, SparkFun and the Fritzing
+  forum share parts in): use **Import part** in the parts bin or drop the file on the page.
+- They show up under **Mine**, stay in your browser for next time, and are saved inside any
+  `.fzz` that uses them, so the sketch opens anywhere, in Wirebench or in Fritzing.
+
 ### Export
 - Breadboard image as **PNG** (150 or 300 dpi) or **SVG**, for documentation, slides and posts.
 - **Parts list (BOM)** as a printable HTML page with a shopping list, or as CSV for a spreadsheet.
@@ -117,8 +123,9 @@ can still lay out the PCB in Fritzing.
 Yes, free and open source under the MIT licence. There's no account and nothing is uploaded.
 
 **Can I use my own custom parts?**
-Custom parts bundled inside a `.fzz` file are shown and kept. Importing a separate `.fzpz` part
-file isn't supported yet.
+Yes. Import a `.fzpz` part file with **Import part** in the parts bin (or drop it on the page).
+Custom parts inside a `.fzz` you open work too, and sketches you save carry their custom parts
+with them.
 
 **Is Wirebench made by the Fritzing team?**
 No. It's an independent project that uses Fritzing's open file format and parts library.

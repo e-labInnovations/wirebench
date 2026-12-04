@@ -35,6 +35,8 @@ export interface InspectorActions {
   /** A generated part's option changed (pins, form, size). */
   pickGenerated: (name: string, value: string) => void
   setTitle: (title: string) => void
+  /** Forget an imported custom part. */
+  removeUserPart: (moduleId: string) => void
   setNoteText: (text: string) => void
   wireColor: (hex: string) => void
   addPart: (moduleId: string) => void
@@ -428,13 +430,15 @@ export class Inspector {
       el('p', 'lead', info.title),
       rows([
         ['Family', info.family || '—'],
-        ['Bin', info.bin],
+        ['Bin', info.bin === 'mine' ? 'My parts' : info.bin],
         ['Module', el('code', undefined, id)],
       ]),
     ]
     const actions = el('div', 'actions-row')
     actions.append(button('Add to board', 'plus', () => this.actions.addPart(id), { primary: true }))
+    if (info.bin === 'mine') actions.append(button('Remove', 'trash', () => this.actions.removeUserPart(id), { danger: true }))
     body.push(actions)
+    if (info.bin === 'mine') body.push(el('p', 'muted hint', 'Imported by you. Kept in this browser, and saved inside any sketch that uses it.'))
     if (!canAdd) body.push(el('p', 'muted hint', 'Adding a part starts a new sketch if none is open.'))
     else body.push(el('p', 'muted hint', 'Or drag the tile onto the board.'))
     this.set('Library part', ...body)

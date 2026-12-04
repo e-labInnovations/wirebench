@@ -7,6 +7,7 @@ import JSZip from 'jszip'
 import type { Item, Link, PartItem, Sketch, WireItem } from './sketch'
 import { child, NORMAL_WIRE_FLAG } from './sketch'
 import type { Scene } from './scene'
+import { userPartFiles } from './userparts'
 
 const fmt = (n: number) => String(Math.round(n * 10000) / 10000)
 
@@ -15,6 +16,12 @@ export async function saveSketch(sketch: Sketch, scene: Scene): Promise<Blob> {
   const base = sketch.name.replace(/\.fzz?$/i, '') || 'Untitled'
   zip.file(`${base}.fz`, serializeSketch(sketch, scene))
   for (const [path, file] of sketch.bundled) zip.file(path, await file.async('uint8array'))
+  // Custom parts from "My parts" travel inside the .fzz, as Fritzing stores them.
+  const used = new Set(sketch.items.filter((i) => i.kind === 'part').map((i) => (i as PartItem).moduleIdRef))
+  for (const id of used) {
+    if (scene.sketch?.defs.get(id)?.info.bin !== 'mine') continue
+    for (const [name, data] of await userPartFiles(id)) if (!zip.file(name)) zip.file(name, data)
+  }
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/octet-stream' })
 }
 

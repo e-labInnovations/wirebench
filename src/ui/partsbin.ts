@@ -8,7 +8,7 @@ const PAGE = 120
 /** Ignore leading symbols (`***Unproven***`, `#4`, `_h3`) and push untitled parts to the end. */
 const sortKey = (title: string) => title.replace(/^[^\p{L}\p{N}]+/u, '') || '￿'
 
-export type BinFilter = 'core' | 'contrib' | 'all'
+export type BinFilter = 'core' | 'contrib' | 'all' | 'mine'
 
 export class PartsBin {
   private parts: [string, PartInfo][] = []
@@ -21,9 +21,11 @@ export class PartsBin {
   private search: HTMLInputElement
   private sentinel = document.createElement('div')
   private onPick: (id: string, info: PartInfo) => void
+  private root: HTMLElement
 
   constructor(root: HTMLElement, onPick: (id: string, info: PartInfo) => void) {
     this.onPick = onPick
+    this.root = root
     this.grid = root.querySelector('.bin-grid')!
     this.count = root.querySelector('.bin-count')!
     this.search = root.querySelector('input[type=search]')!
@@ -31,11 +33,7 @@ export class PartsBin {
 
     this.search.addEventListener('input', () => this.refresh())
     for (const b of root.querySelectorAll<HTMLButtonElement>('[data-bin]')) {
-      b.addEventListener('click', () => {
-        this.filter = b.dataset.bin as BinFilter
-        for (const o of root.querySelectorAll('[data-bin]')) o.setAttribute('aria-pressed', String(o === b))
-        this.refresh()
-      })
+      b.addEventListener('click', () => this.setFilter(b.dataset.bin as BinFilter))
     }
     // Render more tiles as the sentinel scrolls into view.
     new IntersectionObserver((entries) => {
@@ -47,7 +45,24 @@ export class PartsBin {
     this.parts = Object.entries(index)
       .filter(([, p]) => p.bb && p.bin !== 'obsolete' && p.bin !== 'app')
       .sort((a, b) => sortKey(a[1].title).localeCompare(sortKey(b[1].title), undefined, { numeric: true }))
+    const mine = this.parts.some(([, p]) => p.bin === 'mine')
+    const chip = this.root.querySelector<HTMLButtonElement>('[data-bin="mine"]')
+    if (chip) chip.hidden = !mine
+    if (!mine && this.filter === 'mine') this.setFilter('core')
     this.refresh()
+  }
+
+  /** Switch the bin filter (e.g. to "mine" after an import). */
+  setFilter(f: BinFilter) {
+    this.filter = f
+    for (const o of this.root.querySelectorAll('[data-bin]')) o.setAttribute('aria-pressed', String((o as HTMLElement).dataset.bin === f))
+    this.refresh()
+  }
+
+  /** Select a part's tile (after importing it). */
+  reveal(id: string) {
+    this.selected = id
+    for (const t of this.grid.querySelectorAll<HTMLElement>('.tile')) t.setAttribute('aria-pressed', String(t.dataset.id === id))
   }
 
   focusSearch() {
@@ -68,7 +83,12 @@ export class PartsBin {
     if (!this.hits.length) {
       const p = document.createElement('p')
       p.className = 'bin-empty'
-      p.textContent = this.filter === 'all' ? 'No parts match.' : 'No parts match. Try “All” to include every bin.'
+      p.textContent =
+        this.filter === 'mine'
+          ? 'No custom parts yet. Import a .fzpz part file, or drop one on the page.'
+          : this.filter === 'all'
+            ? 'No parts match.'
+            : 'No parts match. Try “All” to include every bin.'
       this.grid.append(p)
       return
     }
@@ -82,6 +102,7 @@ export class PartsBin {
       const b = document.createElement('button')
       b.className = 'tile'
       b.type = 'button'
+      b.dataset.id = id
       b.title = `${p.title}\n${p.family || 'No family'}`
       b.setAttribute('aria-pressed', String(id === this.selected))
       const img = document.createElement('img')

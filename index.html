@@ -106,6 +106,8 @@
         <div class="panel-head">
           <h2 class="panel-title">Parts</h2>
           <span class="bin-count muted"></span>
+          <button class="link-btn bin-import" id="import-part" type="button" title="Import a Fritzing part file (.fzpz)">Import part</button>
+          <input id="part-file" type="file" accept=".fzpz" hidden multiple />
         </div>
         <label class="search">
           <i data-icon="search" data-size="15"></i>
@@ -115,6 +117,7 @@
           <button type="button" data-bin="core" aria-pressed="true">Core</button>
           <button type="button" data-bin="contrib" aria-pressed="false">Contributed</button>
           <button type="button" data-bin="all" aria-pressed="false">All</button>
+          <button type="button" data-bin="mine" aria-pressed="false" hidden>Mine</button>
         </div>
         <div class="bin-grid"></div>
       </aside>
