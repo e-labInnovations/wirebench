@@ -3,10 +3,52 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Fritzing-compatible electronics design in your browser." />
+    <title>Wirebench – Online Fritzing breadboard editor (open &amp; edit .fzz files)</title>
+    <meta name="description" content="Free online breadboard editor that opens, edits and saves Fritzing .fzz sketches in your browser. Drag parts from the full Fritzing library, wire them up and export images or a parts list. No install." />
+    <link rel="canonical" href="https://wirebench.elabins.com/" />
+    <meta name="theme-color" content="#1a1f2b" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-    <title>Wirebench</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Wirebench" />
+    <meta property="og:title" content="Wirebench – Online Fritzing breadboard editor" />
+    <meta property="og:description" content="Open, edit and save Fritzing .fzz sketches in your browser. Free, open source, no install." />
+    <meta property="og:url" content="https://wirebench.elabins.com/" />
+    <meta property="og:image" content="https://wirebench.elabins.com/social-preview.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Wirebench – Online Fritzing breadboard editor" />
+    <meta name="twitter:description" content="Open, edit and save Fritzing .fzz sketches in your browser. Free, open source, no install." />
+    <meta name="twitter:image" content="https://wirebench.elabins.com/social-preview.png" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Wirebench",
+        "url": "https://wirebench.elabins.com/",
+        "description": "Free online breadboard editor that opens, edits and saves Fritzing .fzz sketches in the browser, with the full Fritzing parts library.",
+        "applicationCategory": "DesignApplication",
+        "operatingSystem": "Any (web browser)",
+        "browserRequirements": "Requires JavaScript",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "license": "https://opensource.org/licenses/MIT",
+        "codeRepository": "https://github.com/e-labInnovations/wirebench",
+        "image": "https://wirebench.elabins.com/social-preview.png",
+        "author": { "@type": "Organization", "name": "e-labInnovations", "url": "https://elabins.com" },
+        "featureList": [
+          "Open and save Fritzing .fzz files",
+          "Breadboard view editing with the Fritzing parts library",
+          "Wires with bendpoints and curves",
+          "Part properties: resistor values, LED colours, pin headers, DIP chips",
+          "Export PNG, SVG and a parts list (BOM)"
+        ]
+      }
+    </script>
   </head>
   <body>
     <header class="topbar">
@@ -94,7 +136,7 @@
               <path d="M34 40c0-18 52-18 52 0" class="ea-wire" />
             </svg>
             <h1>Start a breadboard sketch</h1>
-            <p>Begin with an empty breadboard, open a Fritzing <code>.fzz</code> file, or start from one of the examples that ship with Fritzing.</p>
+            <p>Begin with an empty breadboard, open a Fritzing <code>.fzz</code> file, or start from one of the examples that ship with Fritzing. Everything runs in your browser; nothing is uploaded.</p>
             <div class="empty-actions">
               <button class="btn primary" id="empty-new" type="button"><i data-icon="newFile"></i>New sketch</button>
               <button class="btn" id="empty-open" type="button"><i data-icon="upload"></i>Open a file</button>
@@ -125,9 +167,43 @@
       <span id="status" role="status">Loading the parts library…</span>
       <span class="spacer"></span>
       <span id="cursor" class="muted" aria-hidden="true"></span>
+      <button class="link-btn" id="about-btn" type="button">About &amp; credits</button>
     </footer>
 
     <div class="toast" id="toast" role="alert" hidden></div>
+
+    <noscript>
+      <section class="noscript">
+        <h1>Wirebench: online Fritzing breadboard editor</h1>
+        <p>
+          Wirebench opens, edits and saves Fritzing <code>.fzz</code> sketches right in your browser.
+          Drag parts from the full Fritzing parts library onto a breadboard, wire them up, set resistor
+          values and LED colours, and export a PNG, an SVG or a parts list. It is free and open source.
+        </p>
+        <p>Wirebench needs JavaScript. Please turn it on to use the editor.</p>
+        <p><a href="https://github.com/e-labInnovations/wirebench">Source code on GitHub</a></p>
+      </section>
+    </noscript>
+
+    <dialog class="about" id="about" aria-labelledby="about-title">
+      <h2 id="about-title">About Wirebench</h2>
+      <p>
+        A breadboard editor that opens and saves Fritzing <code>.fzz</code> files in your browser.
+        Free and open source under the MIT licence.
+        <a href="https://github.com/e-labInnovations/wirebench" target="_blank" rel="noopener">Source on GitHub</a>.
+      </p>
+      <h3>Credits</h3>
+      <p>
+        Parts, example sketches and part data come from the
+        <a href="https://fritzing.org" target="_blank" rel="noopener">Fritzing</a> project
+        (<a href="https://github.com/fritzing/fritzing-parts" target="_blank" rel="noopener">fritzing-parts</a>,
+        <a href="https://github.com/fritzing/fritzing-app" target="_blank" rel="noopener">fritzing-app</a>) and are licensed under
+        <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>.
+        Wirebench is not affiliated with or endorsed by the Fritzing project.
+      </p>
+      <p>Icons by <a href="https://lucide.dev" target="_blank" rel="noopener">Lucide</a> (ISC). Typeface Instrument Sans (OFL).</p>
+      <form method="dialog"><button class="btn primary">Close</button></form>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

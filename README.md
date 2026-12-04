@@ -5,99 +5,159 @@
   </picture>
 </p>
 
+<h1 align="center">Wirebench: online Fritzing breadboard editor</h1>
+
 <p align="center">
-  Fritzing-compatible electronics design in your browser.<br>
-  Open <code>.fzz</code> sketches, browse the Fritzing parts library, and (soon) edit and save them back.
+  Open, edit and save Fritzing <code>.fzz</code> sketches in your browser.<br>
+  The full Fritzing parts library, free and open source, nothing to install.
 </p>
 
-> Wirebench is a breadboard editor. It opens and saves Fritzing `.fzz` files, but has no
-> schematic or PCB view: that data is kept in the file untouched, for Fritzing to use.
+<p align="center">
+  <a href="https://wirebench.elabins.com"><b>Open Wirebench</b></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#faq">FAQ</a> ·
+  <a href="#development">Development</a>
+</p>
 
-## What works
+<p align="center">
+  <a href="https://wirebench.elabins.com"><img src="docs/screenshots/editor.png" alt="Wirebench editing the Fritzing Shift Register example: an Arduino Uno wired to eight LEDs and a 74HC595 on a breadboard, with the LED's colour and package in the inspector" width="900"></a>
+</p>
 
-- **New sketch** with a half-size breadboard, or open a `.fzz` / `.fz` (file picker, drag and
-  drop, or one of the 44 example sketches that ship with Fritzing).
-- **Place parts** by dragging them from the parts bin (or "Add to board" in the inspector).
-  Pins snap into breadboard holes; elsewhere parts snap to the 0.1 in grid.
-- **Move** parts; parts plugged into a breadboard move with it, and wires attached to anything
-  you move follow along.
-- **Wire** by dragging from any pin or breadboard hole. Wire ends snap onto connectors; drag an
-  end to reconnect it, pick a colour in the inspector.
-- **Bend wires** the Fritzing way: drag the middle of a wire to add a bendpoint, drag a
-  bendpoint to move it, double-click to add or remove one. `⌘`/`Ctrl`-drag curves a wire instead
-  ("Curvy wires" swaps the two). `Alt`-drag moves a wire segment. Bendpoints are saved as wire
-  pieces joined end to end and curves as `<bezier>`, exactly as Fritzing stores them, and a
-  bendpoint over a breadboard hole doesn't plug into it.
-- **Select** with a click, Shift-click, or by dragging a box on empty canvas; `⌘A` selects all.
-  Drag any selected item to move the group.
-- **Rotate** (`R`, `Shift+R`), **flip** (`H`, `V`, where the part allows it), bring to front or
-  send to back, **lock** in place (`⌘L`), **cut/copy/paste/duplicate** (`⌘X/C/V/D`), delete,
-  nudge with arrow keys, **undo/redo**. Right-click for all of these.
-- Scroll or two-finger drag pans; pinch or `⌘`-scroll zooms; Space-drag or middle-drag pans.
-- **Part properties** as in Fritzing's inspector: pick a colour, package, tolerance and so on.
-  Values from Fritzing's `properties.xml` are stored on the part (an LED is repainted in its new
-  colour); other choices swap to the matching part in the same family, keeping position,
-  rotation and label. Resistors take any value (`4k7`, `1M`) and their colour bands follow.
-- **Bendable legs** on LEDs, resistors and the like: drag a leg's end to stretch it into
-  another hole, drag its middle to add a bend, double-click a bend to remove it.
-- **Labels and notes**: rename any part in the inspector; add notes from the right-click menu,
-  edit their text in the inspector, drag the corner to resize. Saved as Fritzing notes.
-- **Generated parts** that Fritzing builds in code: male, female and rounded pin headers
-  (1–64 pins), DIP chips (4–64 pins, 300/400/600 mil), perfboard and stripboard (any size). Change
-  pins, form or size in the inspector. Pin positions match Fritzing's, so they sit on the same
-  holes in both.
-- **Connections** are detected like Fritzing does: green marks connected pins and holes, red marks
-  a loose wire end.
-- **Save** as `.fzz`. Only what you changed is rewritten; schematic and PCB views, traces, code
-  and bundled parts are carried over untouched. All 44 Fritzing examples save back with
-  identical parts, geometry and connections.
-- **Export** the breadboard as PNG (150 or 300 dpi) or SVG, and the parts list as a printable
-  HTML page (with a shopping list) or CSV.
-- Parts bin with search, inspector, command palette (⌘K / Ctrl+K), light and dark themes,
-  works on phones.
-- Custom parts bundled inside a `.fzz` are used before the library, as in Fritzing.
+Wirebench is a breadboard editor that runs entirely in your browser. It reads and writes the same
+`.fzz` files as [Fritzing](https://fritzing.org), uses the same parts, and keeps everything it
+doesn't edit untouched, so a sketch can go back and forth between Wirebench and Fritzing.
 
-Keyboard: `⌘O` open, `⌘S` save, `⌘Z` / `⇧⌘Z` undo/redo, `⌘K` palette, `⌘A` select all,
-`⌘X` / `⌘C` / `⌘V` / `⌘D` cut, copy, paste, duplicate, `R` / `⇧R` rotate, `H` / `V` flip,
-`⌘L` lock, `⇧⌘]` / `⇧⌘[` front / back, `Delete` remove, arrows nudge (`Shift` for 1 in),
-`F` fit, `+` / `-` zoom, `0` 100%, `B` parts bin, `I` inspector, `/` search parts,
-`Esc` clear selection.
+Use it to open a Fritzing project on a computer where Fritzing isn't installed, to build a quick
+breadboard diagram for a class or a blog post, or to share a circuit with someone who only has a
+browser (a Chromebook, a school lab, a tablet).
 
-## Not yet
+## Features
 
-- A few generated parts are still skipped: double-row and shrouded headers, SIP chips, the
-  mystery part, screw terminals. The inspector lists anything that was not drawn, and it is saved
-  back unchanged. Stripboard strip cuts are kept but not shown or editable.
-- Schematic and PCB views are out of scope. New parts get a position in those views (the
-  breadboard one) so Fritzing can open the file; lay them out in Fritzing if you need them.
-- Curved legs, rich text in notes, PDF export, netlist and SPICE export.
-- Production build: the parts library is only served by the dev server so far.
+### Open and save Fritzing files
+- Open any `.fzz` or `.fz` file by drag and drop or the Open button, or start from one of the
+  44 example sketches that ship with Fritzing (Button, Melody, Shift Register, Timer…).
+- Save back to `.fzz`. Only what you changed is rewritten; schematic and PCB views, traces,
+  code and bundled custom parts are carried over unchanged. All 44 Fritzing examples open and
+  save back with identical parts, positions, connections and properties.
+- Your files never leave your computer: there is no server and no upload.
+
+### Build circuits on a breadboard
+
+<img src="docs/screenshots/wiring.png" alt="A new sketch with a DIP-8 chip, a green LED, a 330 Ω resistor, a 6-pin header, a straight red wire, a blue wire with a bendpoint and a curved yellow wire" width="900">
+
+- **More than 1,700 parts** from the Fritzing library: Arduino boards, sensors, LEDs,
+  resistors, ICs, displays, motors… Search the parts bin and drag a part onto the board.
+- **Pins snap into breadboard holes**, and parts plugged into a breadboard move with it.
+- **Wires**: drag from any pin or hole. Drag the middle of a wire to add a bendpoint,
+  `⌘`/`Ctrl`-drag to curve it, double-click a bendpoint to remove it. Ten Fritzing wire colours.
+- **Bendable legs** on LEDs, resistors and capacitors: drag a leg's end into another hole.
+- **Live connections**: green marks connected pins and holes, red marks a loose wire end.
+- **Select, move, rotate, flip, copy, paste, duplicate, lock**, bring to front or send to back,
+  undo and redo. Right-click for all of it.
+
+### Part properties, like Fritzing's inspector
+- Set a resistor to any value (`330`, `4k7`, `1M`) and its colour bands redraw.
+- Pick an LED's colour, a part's package, tolerance and so on; Wirebench swaps to the matching
+  part in the same family and keeps it where it was.
+- Pin headers (male, female, rounded, 1–64 pins), DIP chips (4–64 pins), perfboard and
+  stripboard of any size, generated the same way Fritzing does.
+- Rename parts, add notes to the sketch.
+
+### Export
+- Breadboard image as **PNG** (150 or 300 dpi) or **SVG**, for documentation, slides and posts.
+- **Parts list (BOM)** as a printable HTML page with a shopping list, or as CSV for a spreadsheet.
+
+### Comfortable to use
+- Light and dark themes, a command palette (`⌘K` / `Ctrl+K`) for examples and actions, and
+  keyboard shortcuts for everything.
+- Works on phones and tablets.
+
+<p>
+  <img src="docs/screenshots/dark.png" alt="Wirebench in dark mode showing the Fritzing Timer example with two DIP chips and two 7-segment displays" width="592">
+  <img src="docs/screenshots/phone.png" alt="Wirebench on a phone showing the Fritzing Button example" width="178">
+</p>
+
+### Keyboard shortcuts
+
+| Action | Keys |
+|---|---|
+| Open, save | `⌘O`, `⌘S` |
+| Undo, redo | `⌘Z`, `⇧⌘Z` |
+| Command palette | `⌘K` |
+| Select all | `⌘A` |
+| Cut, copy, paste, duplicate | `⌘X`, `⌘C`, `⌘V`, `⌘D` |
+| Rotate | `R` (`⇧R` the other way) |
+| Flip | `H`, `V` |
+| Lock | `⌘L` |
+| Bring to front, send to back | `⇧⌘]`, `⇧⌘[` |
+| Delete | `Delete` / `Backspace` |
+| Nudge | arrow keys (`Shift` for 1 in) |
+| Pan | scroll, Space-drag, or middle-drag |
+| Zoom | pinch or `⌘`-scroll, `+` / `-`, `0` for 100%, `F` to fit |
+| Parts bin, inspector, search parts | `B`, `I`, `/` |
+
+On Windows and Linux use `Ctrl` for `⌘`.
+
+## FAQ
+
+**Can I open Fritzing files online without installing Fritzing?**
+Yes. Open [wirebench.elabins.com](https://wirebench.elabins.com) and drop your `.fzz` file on
+the page. It runs in any modern browser on Windows, macOS, Linux, ChromeOS and tablets.
+
+**Will Fritzing still open files saved by Wirebench?**
+That is the goal. Wirebench saves the standard `.fzz` format, only rewrites what you changed,
+and leaves schematic and PCB data as it was. If you find a file that doesn't round-trip, please
+[open an issue](https://github.com/e-labInnovations/wirebench/issues) and attach it.
+
+**Does it have a schematic or PCB view?**
+No. Wirebench is focused on the breadboard. Schematic and PCB data in your file is kept, so you
+can still lay out the PCB in Fritzing.
+
+**Is it free?**
+Yes, free and open source under the MIT licence. There's no account and nothing is uploaded.
+
+**Can I use my own custom parts?**
+Custom parts bundled inside a `.fzz` file are shown and kept. Importing a separate `.fzpz` part
+file isn't supported yet.
+
+**Is Wirebench made by the Fritzing team?**
+No. It's an independent project that uses Fritzing's open file format and parts library.
 
 ## Development
 
+Wirebench is a static site built with TypeScript and [Vite](https://vite.dev), with no framework.
+
 ```sh
 npm install
-npm run fetch:parts     # clones fritzing-parts + Fritzing example sketches into vendor/
-npm run index:parts     # builds public/generated/parts.json and examples.json
-npm run dev
+npm run fetch:parts     # Fritzing parts library + examples into vendor/ (pinned commits)
+npm run index:parts     # builds public/generated/*.json from vendor/
+npm run dev             # http://localhost:5173
 ```
 
-`npm run check:sketches` reports how many breadboard parts in the example sketches resolve
-to an SVG in the library (98.8% at the moment; the rest are generated parts and notes).
+`npm run build:site` makes the deployable site in `dist/`: the app plus only the Fritzing files
+it uses (breadboard images, part definitions, examples, about 170 MB). Pushing to `main` deploys
+to GitHub Pages through [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
+
+The parts library is fetched at a pinned commit and not stored in this repository. To update it,
+change the commit refs in [`scripts/fetch-vendor.mjs`](scripts/fetch-vendor.mjs).
 
 ## Branding
 
-Logo, app icons (32, 180, 192, 512 px) and a 1280×640 social preview live in
+The logo, app icons (32, 180, 192, 512 px) and a 1280×640 social preview are in
 [`branding/`](branding/). The mark is a jumper wire bent into a W between a blue and a red
-power rail. Earlier concepts are in `branding/concepts/`.
+power rail.
 
 ## Credits
 
-Wirebench reads files made by [Fritzing](https://fritzing.org) and uses the
-[Fritzing parts library](https://github.com/fritzing/fritzing-parts), which is licensed
-under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The parts library is
-fetched at build time and not stored in this repository. Wirebench is not affiliated with
-the Fritzing project.
+Parts, example sketches and part data come from the [Fritzing](https://fritzing.org) project
+([fritzing-parts](https://github.com/fritzing/fritzing-parts),
+[fritzing-app](https://github.com/fritzing/fritzing-app)) and are licensed under
+[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). They are fetched at build time
+and served with the site, not stored in this repository. Wirebench is not affiliated with or
+endorsed by the Fritzing project.
+
+Icons by [Lucide](https://lucide.dev) (ISC). Typeface
+[Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans) (OFL).
 
 ## License
 

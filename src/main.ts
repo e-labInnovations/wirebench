@@ -165,7 +165,8 @@ function showSelection(mi: number | null) {
   }
   bin.clearSelection()
   const many = ed.selectedItems()
-  const wholeWires = new Set(many.filter((i) => i.kind === 'wire').map((w) => ed.chainOf(w as never)[0]))
+  // A wire made of several pieces counts once: key each chain by its lowest modelIndex.
+  const wholeWires = new Set(many.filter((i) => i.kind === 'wire').map((w) => Math.min(...ed.chainOf(w as never).map((x) => x.mi))))
   const count = many.filter((i) => i.kind !== 'wire').length + wholeWires.size
   if (count > 1) {
     inspector.showMulti(many, count, { flipH: ed.flippable('h').length > 0, flipV: ed.flippable('v').length > 0 })
@@ -310,6 +311,14 @@ function addNoteAtCentre() {
   const r = stage.getBoundingClientRect()
   editor.addNote(editor.toScene({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }))
 }
+
+// ---------- about ----------
+const about = $<HTMLDialogElement>('about')
+const openAbout = () => about.showModal()
+$('about-btn').addEventListener('click', openAbout)
+about.addEventListener('click', (e) => {
+  if (e.target === about) about.close()
+})
 
 // ---------- export ----------
 const baseName = () => (editor?.sketch.name ?? 'Untitled').replace(/\.fzz?$/i, '')
@@ -492,6 +501,7 @@ function baseCommands(): Command[] {
     { id: 'bin', label: 'Show or hide the parts bin', group: 'Actions', icon: 'panelLeft', hint: 'B', run: () => setPanel('bin', !panelOpen('bin')) },
     { id: 'insp', label: 'Show or hide the inspector', group: 'Actions', icon: 'panelRight', hint: 'I', run: () => setPanel('inspector', !panelOpen('inspector')) },
     { id: 'find-part', label: 'Search the parts library', group: 'Actions', icon: 'part', hint: '/', run: findPart },
+    { id: 'about', label: 'About Wirebench and credits', group: 'Help', icon: 'info', run: openAbout },
     { id: 'theme-system', label: 'Theme: match system', group: 'Theme', icon: 'system', run: () => applyTheme('system') },
     { id: 'theme-light', label: 'Theme: light', group: 'Theme', icon: 'light', run: () => applyTheme('light') },
     { id: 'theme-dark', label: 'Theme: dark', group: 'Theme', icon: 'dark', run: () => applyTheme('dark') },
