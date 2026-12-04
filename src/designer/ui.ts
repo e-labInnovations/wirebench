@@ -1,7 +1,9 @@
 // The part designer window: a form, the raw JSON, and an "Ask an AI" helper, all editing one
 // PartSpec, with a live preview on a 0.1 in grid.
 import { aiPrompt, blankSpec, normalize, parseSpecText, validate, type PartSpec, type PinRow, type Side } from './spec'
-import { breadboardSvg, pinsOf, schematicSvg } from './generate'
+import { breadboardSvg, pcbSvg, pinsOf, schematicSvg } from './generate'
+import { PartPreview } from './preview'
+import type { CodeEditor } from './code'
 import { icon } from '../ui/icons'
 
 export interface DesignerHooks {
@@ -20,12 +22,24 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEle
   return el
 }
 
+/** Keep spell checkers and writing assistants (Grammarly) out of code fields. */
+function noAssist(el: HTMLElement) {
+  el.spellcheck = false
+  el.setAttribute('autocorrect', 'off')
+  el.setAttribute('autocapitalize', 'off')
+  el.setAttribute('data-gramm', 'false')
+  el.setAttribute('data-gramm_editor', 'false')
+  el.setAttribute('data-enable-grammarly', 'false')
+}
+
 export class Designer {
   private dialog: HTMLDialogElement
   private spec: PartSpec = blankSpec()
   private body: HTMLElement
-  private preview: HTMLElement
+  private preview: PartPreview
+  private meta: HTMLElement
   private problems: HTMLElement
+  private code: CodeEditor | null = null
   private saveBtn: HTMLButtonElement
   private dlBtn: HTMLButtonElement
   private hooks: DesignerHooks
@@ -50,9 +64,11 @@ export class Designer {
     const head = h('header', { class: 'designer-head' }, h('h2', { id: 'designer-title', textContent: 'Part designer' }), tabs, close)
 
     this.body = h('div', { class: 'designer-body' })
-    this.preview = h('div', { class: 'designer-preview' })
+    this.preview = new PartPreview()
+    this.preview.onView = () => this.refresh()
+    this.meta = h('p', { class: 'muted designer-meta' })
     this.problems = h('ul', { class: 'designer-problems' })
-    const side = h('div', { class: 'designer-side' }, this.preview, this.problems)
+    const side = h('div', { class: 'designer-side' }, this.preview.el, this.meta, this.problems)
 
     this.dlBtn = h('button', { type: 'button', class: 'btn' })
     this.dlBtn.append(icon('save'), ' Download .fzpz')
@@ -99,24 +115,13 @@ export class Designer {
     this.saveBtn.disabled = this.dlBtn.disabled = errors.length > 0
     if (errors.length) return
     const pins = pinsOf(this.spec)
-    const bb = new Image()
-    bb.alt = `Breadboard view of ${this.spec.title}`
-    bb.src = `data:image/svg+xml;utf8,${encodeURIComponent(breadboardSvg(this.spec))}`
-    // Show the board at a fixed scale, so the 0.1 in grid behind it lines up with the pins.
-    const px = Math.min(110, 300 / Math.max(this.spec.board.width, this.spec.board.height * 1.2))
-    bb.style.width = `${this.spec.board.width * px}px`
-    const stage = h('div', { class: 'designer-stage' }, bb)
-    stage.style.setProperty('--grid', `${px / 10}px`)
-    const sch = new Image()
-    sch.alt = 'Schematic symbol'
-    sch.src = `data:image/svg+xml;utf8,${encodeURIComponent(schematicSvg(this.spec))}`
-    this.preview.replaceChildren(
-      h('p', { class: 'field-label', textContent: 'Breadboard' }),
-      stage,
-      h('p', { class: 'muted designer-meta', textContent: `${pins.length} pins · ${this.spec.board.width.toFixed(2)} × ${this.spec.board.height.toFixed(2)} in (${(this.spec.board.width * 25.4).toFixed(1)} × ${(this.spec.board.height * 25.4).toFixed(1)} mm)` }),
-      h('p', { class: 'field-label', textContent: 'Schematic' }),
-      h('div', { class: 'designer-sch' }, sch),
-    )
+    const view = this.preview.view
+    const svg = view === 'schematic' ? schematicSvg(this.spec) : view === 'pcb' ? pcbSvg(this.spec) : breadboardSvg(this.spec)
+    // Drawing size in inches, from the SVG's own width/height.
+    const size = /width="([\d.]+)in" height="([\d.]+)in"/.exec(svg)
+    this.preview.render(svg, Number(size?.[1] ?? 1), Number(size?.[2] ?? 1), pins)
+    const { width: w, height: hh } = this.spec.board
+    this.meta.textContent = `${pins.length} pins · board ${w.toFixed(2)} × ${hh.toFixed(2)} in (${(w * 25.4).toFixed(1)} × ${(hh * 25.4).toFixed(1)} mm) · hover a pin for its name`
   }
 
   // ---------- Form ----------
@@ -179,6 +184,7 @@ export class Designer {
           for (const sd of ['top', 'bottom', 'left', 'right'] as Side[]) sideSel.append(new Option(`${sd[0].toUpperCase()}${sd.slice(1)} edge`, sd, false, r.side === sd))
           sideSel.addEventListener('change', () => this.update(() => (r.side = sideSel.value as Side)))
           const names = h('textarea', { class: 'prop-input dz-names', rows: 2, value: r.names.join(', '), placeholder: 'VCC, GND, SDA, SCL' })
+          noAssist(names)
           names.addEventListener('input', () =>
             this.update(() => (r.names = names.value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean))),
           )
@@ -228,14 +234,18 @@ export class Designer {
 
   // ---------- JSON ----------
   private json(): HTMLElement {
-    const area = h('textarea', { class: 'dz-json', spellcheck: false, value: JSON.stringify(this.spec, null, 2) })
+    const host = h('div', { class: 'dz-code' })
     const err = h('p', { class: 'prop-error', hidden: true })
+    const fmt = h('button', { type: 'button', class: 'btn' })
+    fmt.append(icon('code'), ' Format')
+    const copy = h('button', { type: 'button', class: 'btn' })
+    copy.append(icon('copy'), ' Copy')
     let t = 0
-    area.addEventListener('input', () => {
+    const apply = (text: string) => {
       clearTimeout(t)
       t = window.setTimeout(() => {
         try {
-          this.spec = parseSpecText(area.value)
+          this.spec = parseSpecText(text)
           err.hidden = true
           this.refresh()
         } catch (e) {
@@ -243,14 +253,30 @@ export class Designer {
           err.hidden = false
         }
       }, 300)
+    }
+    // The editor is loaded on first use, so the app itself stays small.
+    import('./code').then(({ jsonEditor }) => {
+      this.code = jsonEditor(host, JSON.stringify(this.spec, null, 2), apply)
+      fmt.addEventListener('click', () => {
+        if (!this.code?.format()) {
+          err.textContent = 'Fix the JSON first: it can only be formatted when it’s valid.'
+          err.hidden = false
+        }
+      })
+      copy.addEventListener('click', () => this.code && navigator.clipboard.writeText(this.code.value))
     })
-    return h('div', { class: 'designer-json' }, h('p', { class: 'muted', textContent: 'The part as JSON. Sizes are in inches from the top-left corner; pins are 0.1 in apart.' }), area, err)
+    return h('div', { class: 'designer-json' },
+      h('div', { class: 'dz-json-bar' }, h('p', { class: 'muted', textContent: 'Sizes in inches from the top-left corner; pins 0.1 in apart. Errors are underlined.' }), fmt, copy),
+      host,
+      err,
+    )
   }
 
   // ---------- Ask an AI ----------
   private ai(): HTMLElement {
     const what = h('input', { class: 'prop-input', value: this.aiWhat, placeholder: 'HC-SR04 ultrasonic sensor, ESP32 DevKit V1 30-pin, SG90 servo…' })
     const prompt = h('textarea', { class: 'dz-prompt', readOnly: true, rows: 6, value: aiPrompt(this.aiWhat) })
+    noAssist(prompt)
     what.addEventListener('input', () => {
       this.aiWhat = what.value
       prompt.value = aiPrompt(what.value)
@@ -263,7 +289,8 @@ export class Designer {
         () => prompt.select(),
       )
     })
-    const answer = h('textarea', { class: 'dz-answer', rows: 8, value: this.aiAnswer, placeholder: 'Paste the AI’s whole answer here' })
+    const answer = h('textarea', { class: 'dz-answer', rows: 8, value: this.aiAnswer, placeholder: 'Paste the AI’s whole answer here', spellcheck: false })
+    noAssist(answer)
     answer.addEventListener('input', () => (this.aiAnswer = answer.value))
     const err = h('div', { class: 'prop-error', hidden: true })
     const use = h('button', { type: 'button', class: 'btn primary' })
