@@ -51,6 +51,8 @@
 - **Save** as `.fzz`. Only what you changed is rewritten; schematic and PCB views, traces, code
   and bundled parts are carried over untouched. All 44 Fritzing examples save back with
   identical parts, geometry and connections.
+- **Export** the breadboard as PNG (150 or 300 dpi) or SVG, and the parts list as a printable
+  HTML page (with a shopping list) or CSV.
 - Parts bin with search, inspector, command palette (⌘K / Ctrl+K), light and dark themes,
   works on phones.
 - Custom parts bundled inside a `.fzz` are used before the library, as in Fritzing.
@@ -68,7 +70,7 @@ Keyboard: `⌘O` open, `⌘S` save, `⌘Z` / `⇧⌘Z` undo/redo, `⌘K` palette
   back unchanged. Stripboard strip cuts are kept but not shown or editable.
 - Schematic and PCB views. New parts are placed there at the breadboard position; Fritzing
   shows them as unrouted until you lay them out.
-- Curved legs, rich text in notes, export.
+- Curved legs, rich text in notes, PDF export, netlist and SPICE export.
 - Production build: the parts library is only served by the dev server so far.
 
 ## Development

@@ -6,6 +6,7 @@ import { Scene } from './scene'
 import { Editor } from './editor'
 import { attachInteractions } from './interact'
 import { saveSketch, serializeSketch } from './save'
+import { bomCsv, bomHtml, bomRows, breadboardPng, breadboardSvg, download } from './export'
 import { Viewport } from './viewport'
 import { DPI } from './partsvg'
 import { hydrateIcons, icon } from './ui/icons'
@@ -227,6 +228,7 @@ function refreshChrome() {
   $<HTMLButtonElement>('undo-btn').disabled = !ed?.canUndo
   $<HTMLButtonElement>('redo-btn').disabled = !ed?.canRedo
   $<HTMLButtonElement>('save-btn').disabled = !ed
+  $<HTMLButtonElement>('export-btn').disabled = !ed
   if (!ed) return
   const title = ed.sketch.name.replace(/\.fzz?$/i, '')
   document.title = `${ed.dirty ? '• ' : ''}${title} – Wirebench`
@@ -304,6 +306,44 @@ function addNoteAtCentre() {
   const r = stage.getBoundingClientRect()
   editor.addNote(editor.toScene({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }))
 }
+
+// ---------- export ----------
+const baseName = () => (editor?.sketch.name ?? 'Untitled').replace(/\.fzz?$/i, '')
+
+async function exportAs(kind: 'png150' | 'png300' | 'svg' | 'bomHtml' | 'bomCsv') {
+  const ed = editor
+  if (!ed) return
+  try {
+    if (kind === 'svg') download(new Blob([breadboardSvg(layer).svg], { type: 'image/svg+xml' }), `${baseName()}_breadboard.svg`)
+    else if (kind === 'png150' || kind === 'png300') {
+      setStatus('Rendering image…')
+      download(await breadboardPng(layer, kind === 'png150' ? 150 : 300), `${baseName()}_breadboard.png`)
+    } else {
+      const rows = bomRows(ed.sketch, scene)
+      if (kind === 'bomCsv') download(new Blob([bomCsv(rows)], { type: 'text/csv' }), `${baseName()}_parts.csv`)
+      else download(new Blob([bomHtml(baseName(), rows)], { type: 'text/html' }), `${baseName()}_parts.html`)
+    }
+    setStatus('Exported.')
+  } catch (e) {
+    toast(`Couldn’t export. ${(e as Error).message}`)
+  }
+}
+
+function exportMenu(): MenuEntry[] {
+  return [
+    { label: 'Breadboard image (PNG, 150 dpi)', icon: 'image', run: () => exportAs('png150') },
+    { label: 'Breadboard image (PNG, 300 dpi)', run: () => exportAs('png300') },
+    { label: 'Breadboard image (SVG)', run: () => exportAs('svg') },
+    'sep',
+    { label: 'Parts list (HTML, printable)', icon: 'sheet', run: () => exportAs('bomHtml') },
+    { label: 'Parts list (CSV, for spreadsheets)', run: () => exportAs('bomCsv') },
+  ]
+}
+
+$('export-btn').addEventListener('click', (e) => {
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  openMenu(r.left, r.bottom + 4, exportMenu())
+})
 
 async function addPartAtCentre(id: string) {
   if (!editor) await newSketch()
@@ -436,6 +476,10 @@ function baseCommands(): Command[] {
     { id: 'new', label: 'New sketch', group: 'Actions', icon: 'newFile', run: newSketch },
     { id: 'open', label: 'Open a .fzz file', group: 'Actions', icon: 'open', hint: `${MOD}O`, run: pickFile },
     { id: 'save', label: 'Save as .fzz', group: 'Actions', icon: 'save', hint: `${MOD}S`, run: save },
+    { id: 'export-png', label: 'Export breadboard image (PNG)', group: 'Export', icon: 'image', run: () => exportAs('png300') },
+    { id: 'export-svg', label: 'Export breadboard image (SVG)', group: 'Export', icon: 'image', run: () => exportAs('svg') },
+    { id: 'export-bom', label: 'Export parts list (HTML)', group: 'Export', icon: 'sheet', run: () => exportAs('bomHtml') },
+    { id: 'export-csv', label: 'Export parts list (CSV)', group: 'Export', icon: 'sheet', run: () => exportAs('bomCsv') },
     { id: 'undo', label: 'Undo', group: 'Actions', icon: 'undo', hint: `${MOD}Z`, run: () => editor?.undo() },
     { id: 'redo', label: 'Redo', group: 'Actions', icon: 'redo', hint: `⇧${MOD}Z`, run: () => editor?.redo() },
     { id: 'note', label: 'Add a note', group: 'Actions', icon: 'note', run: () => addNoteAtCentre() },
@@ -570,5 +614,13 @@ Promise.all([loadIndex(), loadExamples(), loadPropDefs()])
 
 // For automated checks in the browser.
 Object.assign(window, {
-  wirebench: { get editor() { return editor }, scene, save, newSketch, serialize: () => editor && serializeSketch(editor.sketch, scene) },
+  wirebench: {
+    get editor() { return editor },
+    scene, save, newSketch,
+    serialize: () => editor && serializeSketch(editor.sketch, scene),
+    exportSvg: () => breadboardSvg(layer).svg,
+    exportPng: async (dpi: number) => { const b = await breadboardPng(layer, dpi); return b.size },
+    bom: () => editor && bomHtml(baseName(), bomRows(editor.sketch, scene)),
+    bomCsv: () => editor && bomCsv(bomRows(editor.sketch, scene)),
+  },
 })
