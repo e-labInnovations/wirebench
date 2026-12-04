@@ -983,14 +983,57 @@ export class Editor {
    */
   snapDelta(parts: PartItem[], delta: Point, moving: Set<number>, start?: Map<number, Point>): Point {
     const pins: Point[] = []
+    let hole: Point | null = null // a hole of a moving breadboard (or anything with holes)
+    let holed: PartItem | null = null
     for (const p of parts) {
       const s = start?.get(p.mi)
       const shift = s ? { x: s.x - p.pos.x, y: s.y - p.pos.y } : { x: 0, y: 0 }
       for (const c of this.scene.connectors(p)) {
-        if (c.type === 'female') continue
-        pins.push({ x: c.center.x + shift.x + delta.x, y: c.center.y + shift.y + delta.y })
+        const at = { x: c.center.x + shift.x + delta.x, y: c.center.y + shift.y + delta.y }
+        if (c.type !== 'female') pins.push(at)
+        else if (!hole) {
+          hole = at
+          holed = p
+        }
       }
     }
+    const snapTo = (from: Point, pitchRef: Point) => {
+      // Shift by the leftover fraction of the 0.1 in hole pitch, so both hole grids coincide.
+      const dx = from.x - pitchRef.x
+      const dy = from.y - pitchRef.y
+      return { x: delta.x - (dx - Math.round(dx / GRID) * GRID), y: delta.y - (dy - Math.round(dy / GRID) * GRID) }
+    }
+
+    // 1. A breadboard lines its holes up with a breadboard nearby, overlapping or not.
+    if (hole && holed) {
+      const s = start?.get(holed.mi)
+      const size = this.scene.partSize(holed)
+      const mine = size ? partBox(holed, size) : null
+      if (mine && s) {
+        mine.x += s.x - holed.pos.x + delta.x
+        mine.y += s.y - holed.pos.y + delta.y
+      } else if (mine) {
+        mine.x += delta.x
+        mine.y += delta.y
+      }
+      let near: Point | null = null
+      let nearD = DPI * 0.6
+      for (const item of this.sketch.items) {
+        if (moving.has(item.mi) || item.kind !== 'part' || !this.scene.editable(item)) continue
+        const f = this.scene.connectors(item).find((c) => c.type === 'female')
+        const sz = this.scene.partSize(item)
+        if (!f || !sz || !mine) continue
+        const b = partBox(item, sz)
+        const gap = Math.max(0, b.x - (mine.x + mine.w), mine.x - (b.x + b.w), b.y - (mine.y + mine.h), mine.y - (b.y + b.h))
+        if (gap < nearD) {
+          nearD = gap
+          near = f.center
+        }
+      }
+      if (near) return snapTo(hole, near)
+    }
+
+    // 2. Pins drop into holes of parts that aren't moving.
     let best: Point | null = null
     let bestD = SNAP
     for (const item of this.sketch.items) {
@@ -1007,16 +1050,14 @@ export class Editor {
       }
     }
     if (best) return { x: delta.x + best.x, y: delta.y + best.y }
-    // Grid: align the first pin, or the part's corner.
-    const ref = pins[0] ?? (() => {
+
+    // 3. Grid: put a hole (or the first pin, or the corner) on the 0.1 in grid.
+    const ref = hole ?? pins[0] ?? (() => {
       const p = parts[0]
       const s = start?.get(p.mi) ?? p.pos
       return { x: s.x + delta.x, y: s.y + delta.y }
     })()
-    return {
-      x: delta.x + Math.round(ref.x / GRID) * GRID - ref.x,
-      y: delta.y + Math.round(ref.y / GRID) * GRID - ref.y,
-    }
+    return snapTo(ref, { x: 0, y: 0 })
   }
 }
 
