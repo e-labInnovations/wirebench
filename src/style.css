@@ -700,3 +700,7 @@ circle.mark-on, circle.mark-off { stroke: #fff; stroke-width: 0.6; }
 .embed-code { width: 100%; font: 12px/1.45 ui-monospace, 'SF Mono', Menlo, monospace; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--sunken); color: var(--ink); resize: vertical; }
 .embed-preview iframe { width: 100%; height: 260px; margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--stage); }
 @media (max-width: 560px) { .embed-opts { grid-template-columns: 1fr; } .embed-note { margin-left: 0 !important; } }
+.ctx-choice { display: flex; align-items: center; gap: 4px; padding: 4px 8px 6px; font-size: 12.5px; color: var(--muted); }
+.ctx-choice span { flex: 1; }
+.ctx-menu .ctx-choice button { flex: none; padding: 3px 9px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; font-weight: 550; color: var(--muted); justify-content: center; }
+.ctx-menu .ctx-choice button[aria-checked='true'] { background: var(--blue-soft); border-color: transparent; color: var(--blue); }

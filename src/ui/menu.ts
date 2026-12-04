@@ -3,6 +3,8 @@ import { icon, type IconName } from './icons'
 
 export type MenuEntry =
   | { label: string; run: () => void; kbd?: string; icon?: IconName; disabled?: boolean; danger?: boolean }
+  /** A row of choices (e.g. image scale). Picking one keeps the menu open. */
+  | { choice: string; options: string[]; value: string; pick: (v: string) => void }
   | 'sep'
 
 let current: HTMLElement | null = null
@@ -24,6 +26,27 @@ export function openMenu(x: number, y: number, entries: MenuEntry[]) {
       hr.className = 'ctx-sep'
       hr.setAttribute('role', 'separator')
       menu.append(hr)
+      continue
+    }
+    if ('choice' in e) {
+      const row = document.createElement('div')
+      row.className = 'ctx-choice'
+      row.setAttribute('role', 'radiogroup')
+      row.setAttribute('aria-label', e.choice)
+      const label = document.createElement('span')
+      label.textContent = e.choice
+      row.append(label)
+      for (const opt of e.options) {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.textContent = opt
+        b.setAttribute('role', 'radio')
+        b.setAttribute('aria-checked', String(opt === e.value))
+        b.addEventListener('click', () => e.pick(opt))
+        row.append(b)
+        buttons.push(b)
+      }
+      menu.append(row)
       continue
     }
     const b = document.createElement('button')

@@ -449,14 +449,28 @@ about.addEventListener('click', (e) => {
 // ---------- export ----------
 const baseName = () => (editor?.sketch.name ?? 'Untitled').replace(/\.fzz?$/i, '')
 
-async function exportAs(kind: 'png150' | 'png300' | 'svg' | 'bomHtml' | 'bomCsv') {
+/** PNG scale: 1x is the breadboard's size at 100% zoom (90 dpi). */
+const SCALES = ['1x', '2x', '3x', '4x']
+let pngScale = SCALES.includes(store.get('pngScale') ?? '') ? store.get('pngScale')! : '2x'
+const pngDpi = () => DPI * Number.parseInt(pngScale, 10)
+
+/** Pixel size of the PNG at the current scale, for the menu label. */
+function pngSize() {
+  if (!layer.childElementCount) return ''
+  const b = layer.getBBox()
+  const k = Number.parseInt(pngScale, 10)
+  const m = 0.2 * DPI
+  return `${Math.round((b.width + m) * k)} × ${Math.round((b.height + m) * k)} px`
+}
+
+async function exportAs(kind: 'png' | 'svg' | 'bomHtml' | 'bomCsv') {
   const ed = editor
   if (!ed) return
   try {
     if (kind === 'svg') download(new Blob([breadboardSvg(layer).svg], { type: 'image/svg+xml' }), `${baseName()}_breadboard.svg`)
-    else if (kind === 'png150' || kind === 'png300') {
+    else if (kind === 'png') {
       setStatus('Rendering image…')
-      download(await breadboardPng(layer, kind === 'png150' ? 150 : 300), `${baseName()}_breadboard.png`)
+      download(await breadboardPng(layer, pngDpi()), `${baseName()}_breadboard${pngScale === '1x' ? '' : `@${pngScale}`}.png`)
     } else {
       const rows = bomRows(ed.sketch, scene)
       if (kind === 'bomCsv') download(new Blob([bomCsv(rows)], { type: 'text/csv' }), `${baseName()}_parts.csv`)
@@ -473,8 +487,8 @@ async function copyImage() {
   if (!editor) return
   try {
     // Pass a promise so Safari keeps the click's permission while the image renders.
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': breadboardPng(layer, 150) })])
-    setStatus('Image copied. Paste it into a chat, a doc or slides.')
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': breadboardPng(layer, pngDpi()) })])
+    setStatus(`Image copied at ${pngScale}. Paste it into a chat, a doc or slides.`)
   } catch {
     toast('This browser won’t copy images. Use Export → PNG instead.')
   }
@@ -490,14 +504,28 @@ async function copySvg() {
   }
 }
 
+let exportMenuAt = { x: 0, y: 0 }
+function showExportMenu() {
+  openMenu(exportMenuAt.x, exportMenuAt.y, exportMenu())
+}
+
 function exportMenu(): MenuEntry[] {
   return [
-    { label: 'Copy image', icon: 'copy', kbd: `⇧${MOD}C`, run: copyImage },
-    { label: 'Copy SVG code', run: copySvg },
+    {
+      choice: 'Image scale',
+      options: SCALES,
+      value: pngScale,
+      pick: (v) => {
+        pngScale = v
+        store.set('pngScale', v)
+        showExportMenu() // refresh the size shown below
+      },
+    },
+    { label: `Copy image (${pngScale})`, icon: 'copy', kbd: `⇧${MOD}C`, run: copyImage },
+    { label: `Download PNG (${pngSize()})`, icon: 'image', run: () => exportAs('png') },
     'sep',
-    { label: 'Breadboard image (PNG, 150 dpi)', icon: 'image', run: () => exportAs('png150') },
-    { label: 'Breadboard image (PNG, 300 dpi)', run: () => exportAs('png300') },
-    { label: 'Breadboard image (SVG)', run: () => exportAs('svg') },
+    { label: 'Copy SVG code', run: copySvg },
+    { label: 'Download SVG', run: () => exportAs('svg') },
     'sep',
     { label: 'Parts list (HTML, printable)', icon: 'sheet', run: () => exportAs('bomHtml') },
     { label: 'Parts list (CSV, for spreadsheets)', run: () => exportAs('bomCsv') },
@@ -578,7 +606,8 @@ $('embed-preview-btn').addEventListener('click', () => {
 
 $('export-btn').addEventListener('click', (e) => {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-  openMenu(r.left, r.bottom + 4, exportMenu())
+  exportMenuAt = { x: r.left, y: r.bottom + 4 }
+  showExportMenu()
 })
 
 async function addPartAtCentre(id: string) {
@@ -721,7 +750,7 @@ function baseCommands(): Command[] {
     { id: 'save', label: 'Save as .fzz', group: 'Actions', icon: 'save', hint: `${MOD}S`, run: save },
     { id: 'copy-image', label: 'Copy breadboard image', group: 'Export', icon: 'copy', hint: `⇧${MOD}C`, run: copyImage },
     { id: 'embed', label: 'Embed in a web page', group: 'Export', icon: 'code', run: openEmbed },
-    { id: 'export-png', label: 'Export breadboard image (PNG)', group: 'Export', icon: 'image', run: () => exportAs('png300') },
+    { id: 'export-png', label: 'Download breadboard image (PNG)', group: 'Export', icon: 'image', run: () => exportAs('png') },
     { id: 'export-svg', label: 'Export breadboard image (SVG)', group: 'Export', icon: 'image', run: () => exportAs('svg') },
     { id: 'export-bom', label: 'Export parts list (HTML)', group: 'Export', icon: 'sheet', run: () => exportAs('bomHtml') },
     { id: 'export-csv', label: 'Export parts list (CSV)', group: 'Export', icon: 'sheet', run: () => exportAs('bomCsv') },

@@ -88,7 +88,8 @@ and external links before it's shown, so opening a link from someone else is saf
 ### Export, copy and embed
 - **Copy image** (`⇧⌘C`) puts the breadboard on the clipboard, ready to paste into a chat, a doc
   or slides. **Copy SVG code** for the vector version.
-- Breadboard image as **PNG** (150 or 300 dpi) or **SVG**, for documentation, slides and posts.
+- Download the breadboard as **PNG** at **1x, 2x, 3x or 4x** (1x is its size at 100% zoom; the
+  menu shows the exact pixel size) or as **SVG**, for documentation, slides and posts.
 - **Parts list (BOM)** as a printable HTML page with a shopping list, or as CSV for a spreadsheet.
 - **Embed** a breadboard in a blog post, a course page or Notion: **Export → Embed in a web page**
   writes the `<iframe>` code for a sketch hosted online (for example on GitHub). Readers can pan
