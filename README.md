@@ -10,8 +10,8 @@
   Open <code>.fzz</code> sketches, browse the Fritzing parts library, and (soon) edit and save them back.
 </p>
 
-> **Early version.** Wirebench edits the breadboard view and saves `.fzz` files.
-> Schematic and PCB views come next.
+> Wirebench is a breadboard editor. It opens and saves Fritzing `.fzz` files, but has no
+> schematic or PCB view: that data is kept in the file untouched, for Fritzing to use.
 
 ## What works
 
@@ -68,8 +68,8 @@ Keyboard: `⌘O` open, `⌘S` save, `⌘Z` / `⇧⌘Z` undo/redo, `⌘K` palette
 - A few generated parts are still skipped: double-row and shrouded headers, SIP chips, the
   mystery part, screw terminals. The inspector lists anything that was not drawn, and it is saved
   back unchanged. Stripboard strip cuts are kept but not shown or editable.
-- Schematic and PCB views. New parts are placed there at the breadboard position; Fritzing
-  shows them as unrouted until you lay them out.
+- Schematic and PCB views are out of scope. New parts get a position in those views (the
+  breadboard one) so Fritzing can open the file; lay them out in Fritzing if you need them.
 - Curved legs, rich text in notes, PDF export, netlist and SPICE export.
 - Production build: the parts library is only served by the dev server so far.
 

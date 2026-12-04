@@ -16,7 +16,7 @@ import { PartsBin, PART_MIME } from './ui/partsbin'
 import { Inspector } from './ui/inspector'
 import { store } from './ui/store'
 import { openMenu, type MenuEntry } from './ui/menu'
-import { bestSwap, displayValue, isResistor, loadPropDefs, propOptions, xmlPropsFor } from './props'
+import { bestSwap, displayValue, formatOhms, isResistor, loadPropDefs, parseOhms, propOptions, xmlPropsFor } from './props'
 import type { PartInfo } from './library'
 import { generatedOptions, generatedSwap, parseGenerated } from './generated'
 
@@ -193,7 +193,11 @@ function showSelection(mi: number | null) {
             }
           }),
           resistance: isResistor(item.moduleIdRef)
-            ? (item.props.get('resistance')?.value ?? `${partIndex[item.moduleIdRef]?.props?.Resistance ?? '220'}Ω`)
+            ? (() => {
+                const raw = item.props.get('resistance')?.value ?? partIndex[item.moduleIdRef]?.props?.Resistance ?? '220'
+                const ohms = parseOhms(raw)
+                return ohms ? formatOhms(ohms) : raw
+              })()
             : undefined,
         }
       : undefined,
