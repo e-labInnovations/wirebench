@@ -1,6 +1,7 @@
 // Parts library: the index built by scripts/build-index.mjs, part definitions (.fzp),
 // and parts bundled inside a .fzz.
 import type { Sketch } from './sketch'
+import { GENERATED_DEFAULTS, generatedDef } from './generated'
 
 export interface PartInfo {
   bin: string
@@ -46,6 +47,9 @@ export interface PartDef {
 }
 
 export const VENDOR = `${import.meta.env.BASE_URL}vendor/`
+
+/** URL for a part image: generated parts carry their SVG inline. */
+export const imageUrl = (path: string) => (path.startsWith('data:') ? path : VENDOR + path)
 const GENERATED = `${import.meta.env.BASE_URL}generated/`
 
 let index: Record<string, PartInfo> | null = null
@@ -55,6 +59,11 @@ export async function loadIndex(): Promise<Record<string, PartInfo>> {
   const res = await fetch(`${GENERATED}parts.json`)
   if (!res.ok) throw new Error('The parts index is missing. Run `npm run fetch:parts && npm run index:parts`.')
   index = (await res.json()) as Record<string, PartInfo>
+  // Parts Fritzing builds in code (pin headers, DIP chips, boards): list the common sizes.
+  for (const id of GENERATED_DEFAULTS) {
+    const def = generatedDef(id)
+    if (def && !index[id]) index[id] = def.info
+  }
   return index
 }
 
@@ -129,7 +138,7 @@ export function loadLibraryDef(moduleId: string): Promise<PartDef | null> {
   if (!p) {
     p = (async () => {
       const info = (await loadIndex())[moduleId]
-      if (!info?.bb) return null
+      if (!info?.bb || info.bin === 'generated') return generatedDef(moduleId)
       const [fzp, svg] = await Promise.all([fetchText(VENDOR + info.fzp), fetchText(VENDOR + info.bb)])
       if (!fzp || !svg) return null
       return parseFzp(fzp, info, svg, info.fzp.split('/').pop()!)

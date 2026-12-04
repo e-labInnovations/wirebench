@@ -1,10 +1,11 @@
 // Right panel: details and actions for the sketch, the selected item, or a library part.
-import { VENDOR, type PartDef, type PartInfo } from '../library'
+import { imageUrl, type PartDef, type PartInfo } from '../library'
 import type { Item, Sketch, WireItem } from '../sketch'
 import type { Skipped } from '../scene'
 import { DPI } from '../partsvg'
 import { icon, type IconName } from './icons'
 import { E12, formatOhms, parseOhms, type PropOption } from '../props'
+import type { GenOption } from '../generated'
 
 const inches = (px: number) => `${(px / DPI).toFixed(2)} in`
 
@@ -31,6 +32,8 @@ export interface InspectorActions {
   pickProp: (name: string, value: string) => void
   /** Set an instance property directly (resistance). */
   setProp: (name: string, value: string) => void
+  /** A generated part's option changed (pins, form, size). */
+  pickGenerated: (name: string, value: string) => void
   wireColor: (hex: string) => void
   addPart: (moduleId: string) => void
   setCurvy: (on: boolean) => void
@@ -47,6 +50,8 @@ export interface FritzingProp {
 
 export interface PartContext {
   options: PropOption[]
+  /** Options of parts Fritzing generates (pin count, form, board size). */
+  generated: GenOption[]
   /** Pickers from Fritzing's properties.xml; stored on the instance. */
   fritzing: FritzingProp[]
   /** Resistors: current resistance, editable to any value. */
@@ -82,7 +87,7 @@ function preview(src: string | null) {
   if (src) {
     const img = el('img')
     img.alt = ''
-    img.src = VENDOR + src
+    img.src = imageUrl(src)
     box.append(img)
   } else {
     box.append(icon('part', 28))
@@ -189,7 +194,7 @@ export class Inspector {
           ['Module', el('code', undefined, item.moduleIdRef)],
         ]),
       ]
-      if (editable && part && (part.options.length || part.fritzing.length || part.resistance != null)) body.push(this.propsForm(part))
+      if (editable && part && (part.options.length || part.fritzing.length || part.generated.length || part.resistance != null)) body.push(this.propsForm(part))
       if (editable) {
         const actions = el('div', 'actions-row')
         if (!item.locked) actions.append(button('Rotate', 'rotate', this.actions.rotate, { kbd: 'R' }))
@@ -302,6 +307,26 @@ export class Inspector {
       })
       label.append(input)
       box.append(label, list, err)
+    }
+    for (const g of part.generated) {
+      const label = el('label', 'prop-row')
+      label.append(el('span', undefined, g.name))
+      if (g.number) {
+        const input = el('input', 'prop-input')
+        input.type = 'number'
+        input.min = String(g.number.min)
+        input.max = String(g.number.max)
+        input.step = String(g.number.step)
+        input.value = g.current
+        input.addEventListener('change', () => input.value !== g.current && this.actions.pickGenerated(g.name, input.value))
+        label.append(input)
+      } else {
+        const select = el('select', 'prop-input')
+        for (const v of g.values) select.append(new Option(v, v, false, v === g.current))
+        select.addEventListener('change', () => this.actions.pickGenerated(g.name, select.value))
+        label.append(select)
+      }
+      box.append(label)
     }
     const own = new Set(part.fritzing.map((f) => f.name.toLowerCase()))
     for (const f of part.fritzing) {

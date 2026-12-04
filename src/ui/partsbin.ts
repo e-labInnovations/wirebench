@@ -1,5 +1,5 @@
 // Left panel: search and browse the Fritzing parts library.
-import { VENDOR, type PartInfo } from '../library'
+import { imageUrl, type PartInfo } from '../library'
 
 export const PART_MIME = 'application/x-wirebench-part'
 
@@ -58,7 +58,7 @@ export class PartsBin {
   private refresh() {
     const terms = this.search.value.toLowerCase().split(/\s+/).filter(Boolean)
     this.hits = this.parts.filter(([id, p]) => {
-      if (this.filter !== 'all' && p.bin !== this.filter) return false
+      if (this.filter !== 'all' && (p.bin === 'generated' ? 'core' : p.bin) !== this.filter) return false
       const hay = `${p.title} ${p.family} ${id}`.toLowerCase()
       return terms.every((t) => hay.includes(t))
     })
@@ -88,7 +88,7 @@ export class PartsBin {
       img.loading = 'lazy'
       img.decoding = 'async'
       img.alt = ''
-      img.src = VENDOR + p.bb
+      img.src = imageUrl(p.bb!)
       const cap = document.createElement('span')
       cap.textContent = p.title || 'Untitled part'
       b.append(img, cap)

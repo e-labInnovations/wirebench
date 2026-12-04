@@ -17,6 +17,7 @@ import { store } from './ui/store'
 import { openMenu, type MenuEntry } from './ui/menu'
 import { bestSwap, displayValue, isResistor, loadPropDefs, propOptions, xmlPropsFor } from './props'
 import type { PartInfo } from './library'
+import { generatedOptions, generatedSwap, parseGenerated } from './generated'
 
 hydrateIcons()
 initTheme()
@@ -133,6 +134,13 @@ const inspector = new Inspector($('inspector'), {
   remove: () => editor?.deleteSelected(),
   flip: (axis) => editor?.flipSelected(axis),
   pickProp: (name, value) => pickProp(name, value),
+  pickGenerated: async (name, value) => {
+    const it = editor?.item(editor.selected)
+    if (it?.kind !== 'part') return
+    const target = generatedSwap(it.moduleIdRef, name, value)
+    if (!target) return toast(`“${value}” isn’t a valid ${name.toLowerCase()}.`)
+    await editor!.swapPart(it.mi, target)
+  },
   setProp: (name, value) => {
     if (editor?.selected != null) editor.setProp(editor.selected, name, value)
   },
@@ -167,7 +175,10 @@ function showSelection(mi: number | null) {
     item.kind === 'wire' ? { chain: ed.chainOf(item), curvy: ed.curvy } : undefined,
     item.kind === 'part' && partIndex
       ? {
-          options: propOptions(partIndex, item.moduleIdRef, new Map([...item.props].map(([k, v]) => [k, v.value]))),
+          options: parseGenerated(item.moduleIdRef)
+            ? []
+            : propOptions(partIndex, item.moduleIdRef, new Map([...item.props].map(([k, v]) => [k, v.value]))),
+          generated: generatedOptions(item.moduleIdRef),
           fritzing: xmlPropsFor(item.moduleIdRef).map((d) => {
             const fzp = Object.entries(partIndex![item.moduleIdRef]?.props ?? {}).find(([k]) => k.toLowerCase() === d.name.toLowerCase())?.[1]
             return {

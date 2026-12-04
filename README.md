@@ -38,6 +38,10 @@
   Values from Fritzing's `properties.xml` are stored on the part (an LED is repainted in its new
   colour); other choices swap to the matching part in the same family, keeping position,
   rotation and label. Resistors take any value (`4k7`, `1M`) and their colour bands follow.
+- **Generated parts** that Fritzing builds in code: male, female and rounded pin headers
+  (1–64 pins), DIP chips (4–64 pins, 300/400/600 mil), perfboard and stripboard (any size). Change
+  pins, form or size in the inspector. Pin positions match Fritzing's, so they sit on the same
+  holes in both.
 - **Connections** are detected like Fritzing does: green marks connected pins and holes, red marks
   a loose wire end.
 - **Save** as `.fzz`. Only what you changed is rewritten; schematic and PCB views, traces, code
@@ -55,13 +59,12 @@ Keyboard: `⌘O` open, `⌘S` save, `⌘Z` / `⇧⌘Z` undo/redo, `⌘K` palette
 
 ## Not yet
 
-- Generated parts (pin headers, DIP ICs, stripboard, perfboard, mystery part) are built by
-  Fritzing's C++ code rather than stored as SVG, so they are skipped for now. The inspector
-  lists anything that was not drawn.
+- A few generated parts are still skipped: double-row and shrouded headers, SIP chips, the
+  mystery part, screw terminals. The inspector lists anything that was not drawn, and it is saved
+  back unchanged. Stripboard strip cuts are kept but not shown or editable.
 - Schematic and PCB views. New parts are placed there at the breadboard position; Fritzing
   shows them as unrouted until you lay them out.
-- Bending LED and resistor legs by hand, generated parts (pin headers, DIP ICs), label and
-  note editing, export.
+- Bending LED and resistor legs by hand, label and note editing, export.
 - Production build: the parts library is only served by the dev server so far.
 
 ## Development
