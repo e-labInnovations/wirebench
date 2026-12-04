@@ -438,6 +438,61 @@ partFile.addEventListener('change', () => {
   partFile.value = ''
 })
 
+// ---------- keyboard shortcuts panel ----------
+const keysDialog = $<HTMLDialogElement>('keys-dialog')
+function openShortcuts() {
+  const M = isMac ? '⌘' : 'Ctrl'
+  const S = isMac ? '⇧' : 'Shift'
+  const k = (...keys: string[]) => keys.map((x) => `<kbd>${x}</kbd>`).join(' ')
+  const groups: [string, [string, string][]][] = [
+    ['File', [
+      ['New sketch', 'from the toolbar'],
+      ['Open', k(M, 'O')],
+      ['Save', k(M, 'S')],
+      ['Copy image', k(S, M, 'C')],
+      ['Search examples and actions', k(M, 'K')],
+    ]],
+    ['Edit', [
+      ['Undo', k(M, 'Z')],
+      ['Redo', `${k(S, M, 'Z')} or ${k(M, 'Y')}`],
+      ['Cut, copy, paste', `${k(M, 'X')} ${k(M, 'C')} ${k(M, 'V')}`],
+      ['Duplicate', k(M, 'D')],
+      ['Select all', k(M, 'A')],
+      ['Delete', `${k('Delete')} or ${k('Backspace')}`],
+      ['Clear selection', k('Esc')],
+    ]],
+    ['Arrange', [
+      ['Rotate 90°', `${k('R')} (${k(S, 'R')} the other way)`],
+      ['Flip', `${k('H')} ${k('V')}`],
+      ['Nudge', `arrow keys (${k(S)} for 1 in)`],
+      ['Bring to front, send to back', `${k(S, M, ']')} ${k(S, M, '[')}`],
+      ['Lock in place', k(M, 'L')],
+    ]],
+    ['Wires', [
+      ['Add a bendpoint', 'drag a wire’s middle'],
+      ['Curve a wire', `${k(M)} + drag`],
+      ['Move a wire segment', `${k(isMac ? '⌥' : 'Alt')} + drag`],
+      ['Remove a bendpoint', 'double-click it'],
+    ]],
+    ['View', [
+      ['Pan', `scroll, ${k('Space')} + drag, or middle-drag`],
+      ['Zoom', `pinch or ${k(M)} + scroll, ${k('+')} ${k('-')}`],
+      ['Fit to screen, 100%', `${k('F')} ${k('0')}`],
+      ['Parts bin, inspector', `${k('B')} ${k('I')}`],
+      ['Search parts', k('/')],
+      ['This list', k('?')],
+    ]],
+  ]
+  $('keys-grid').innerHTML = groups
+    .map(([g, rows]) => `<section><h3>${g}</h3><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></section>`)
+    .join('')
+  keysDialog.showModal()
+}
+$('keys-btn').addEventListener('click', openShortcuts)
+keysDialog.addEventListener('click', (e) => {
+  if (e.target === keysDialog) keysDialog.close()
+})
+
 // ---------- about ----------
 const about = $<HTMLDialogElement>('about')
 const openAbout = () => about.showModal()
@@ -766,6 +821,7 @@ function baseCommands(): Command[] {
     { id: 'open-link', label: 'Open a sketch from a link', group: 'Actions', icon: 'link', run: () => openLinkDialog('sketch') },
     { id: 'copy-link', label: 'Copy an “Open in Wirebench” link', group: 'Actions', icon: 'link', run: copyOpenLink },
     { id: 'find-part', label: 'Search the parts library', group: 'Actions', icon: 'part', hint: '/', run: findPart },
+    { id: 'keys', label: 'Keyboard shortcuts', group: 'Help', icon: 'command', hint: '?', run: openShortcuts },
     { id: 'about', label: 'About Wirebench and credits', group: 'Help', icon: 'info', run: openAbout },
     { id: 'theme-system', label: 'Theme: match system', group: 'Theme', icon: 'system', run: () => applyTheme('system') },
     { id: 'theme-light', label: 'Theme: light', group: 'Theme', icon: 'light', run: () => applyTheme('light') },
@@ -825,6 +881,7 @@ addEventListener('keydown', (e) => {
     case 'ArrowUp': editor?.nudge(0, -step); break
     case 'ArrowDown': editor?.nudge(0, step); break
     case '/': findPart(); break
+    case '?': openShortcuts(); break
     case 'Escape': editor?.select(null); break
     default: return
   }

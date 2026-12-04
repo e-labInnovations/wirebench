@@ -179,6 +179,7 @@
       <span id="status" role="status">Loading the parts library…</span>
       <span class="spacer"></span>
       <span id="cursor" class="muted" aria-hidden="true"></span>
+      <button class="link-btn" id="keys-btn" type="button" title="Keyboard shortcuts (?)">Shortcuts</button>
       <button class="link-btn" id="about-btn" type="button">About &amp; credits</button>
     </footer>
 
@@ -228,6 +229,12 @@
         <button class="btn primary" type="button" id="embed-copy">Copy code</button>
         <button class="btn" type="button" id="embed-close">Close</button>
       </div>
+    </dialog>
+
+    <dialog class="about keys-dialog" id="keys-dialog" aria-labelledby="keys-title">
+      <h2 id="keys-title">Keyboard shortcuts</h2>
+      <div class="keys-grid" id="keys-grid"></div>
+      <form method="dialog" class="dialog-actions"><button class="btn primary">Close</button></form>
     </dialog>
 
     <dialog class="about" id="about" aria-labelledby="about-title">

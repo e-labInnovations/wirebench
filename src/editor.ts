@@ -21,6 +21,9 @@ interface Snapshot {
   items: Item[]
   removed: Set<number>
   touched: Set<number>
+  /** What was selected, so undo and redo bring the selection back too. */
+  selection: number[]
+  selected: number | null
 }
 
 export interface EditorEvents {
@@ -134,7 +137,13 @@ export class Editor {
 
   // ---------- history ----------
   private snapshot(): Snapshot {
-    return { items: this.sketch.items.map(cloneItem), removed: new Set(this.sketch.removed), touched: new Set(this.touched) }
+    return {
+      items: this.sketch.items.map(cloneItem),
+      removed: new Set(this.sketch.removed),
+      touched: new Set(this.touched),
+      selection: [...this.selection],
+      selected: this.selected,
+    }
   }
 
   /** Call before a change. */
@@ -149,7 +158,13 @@ export class Editor {
     this.sketch.removed = new Set(s.removed)
     this.touched = new Set(s.touched)
     this.scene.redrawAll()
-    if (this.selected != null && !this.item(this.selected)) this.select(null)
+    // Bring back the selection from that moment (of what still exists).
+    const still = s.selection.filter((mi) => this.item(mi))
+    const primary = s.selected != null && this.item(s.selected) ? s.selected : (still[still.length - 1] ?? null)
+    this.selection = new Set(still)
+    this.selected = primary
+    this.paintSelection()
+    this.on.select(primary)
     this.committed()
   }
 

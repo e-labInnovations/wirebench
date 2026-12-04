@@ -207,11 +207,12 @@ export class Inspector {
     for (const [what, how] of [
       ['Add a part', 'Drag it from the parts bin'],
       ['Wire', 'Drag from any pin or breadboard hole'],
-      ['Bend a wire', 'Drag its middle (⌘-drag curves)'],
+      ['Bend a wire', `Drag its middle (${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'}-drag curves)`],
       ['Move', 'Drag a part; pins snap into holes'],
       ['Rotate', 'R'],
       ['Delete', 'Delete or Backspace'],
-      ['Undo', '⌘Z'],
+      ['Undo', /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z'],
+      ['All shortcuts', '?'],
     ]) {
       const li = el('li')
       li.append(el('span', undefined, what), el('span', 'muted', how))

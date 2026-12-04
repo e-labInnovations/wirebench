@@ -133,8 +133,9 @@ and external links before it's shown, so opening a link from someone else is saf
 | Pan | scroll, Space-drag, or middle-drag |
 | Zoom | pinch or `⌘`-scroll, `+` / `-`, `0` for 100%, `F` to fit |
 | Parts bin, inspector, search parts | `B`, `I`, `/` |
+| Show all shortcuts | `?` |
 
-On Windows and Linux use `Ctrl` for `⌘`.
+On Windows and Linux use `Ctrl` for `⌘`. Press `?` in the app for the full list.
 
 ## FAQ
 

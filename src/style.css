@@ -711,3 +711,11 @@ circle.mark-on, circle.mark-off { stroke: #fff; stroke-width: 0.6; }
 .color-input::-moz-color-swatch { border: 0; border-radius: 4px; }
 .color-input.checked { outline: 2px solid var(--blue); outline-offset: 2px; }
 .hex-input { width: 92px; height: 30px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12.5px; }
+.keys-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto; }
+.keys-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 28px; }
+.keys-grid h3 { margin: 14px 0 6px; font-size: 13px; color: var(--ink); }
+.keys-grid dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; font-size: 13px; }
+.keys-grid dt { color: var(--muted); }
+.keys-grid dd { margin: 0; text-align: right; color: var(--muted); white-space: nowrap; }
+.keys-grid kbd { color: var(--ink); }
+.statusbar .link-btn + .link-btn { margin-left: 4px; }
