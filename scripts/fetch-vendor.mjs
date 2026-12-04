@@ -9,7 +9,7 @@ const PARTS_REF = process.env.FRITZING_PARTS_REF ?? '27535f2fd02097be9bed229b75a
 const APP_REF = process.env.FRITZING_APP_REF ?? '5aa56a510183c23084990a6b4481708cad24c15b'
 
 const git = (args, cwd) => execFileSync('git', args, { cwd, stdio: 'inherit' })
-const head = (cwd) => execFileSync('git', ['rev-parse', 'HEAD'], { cwd }).toString().trim()
+const head = (cwd) => execFileSync('git', ['rev-parse', 'HEAD'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
 
 /** Shallow-fetch one commit (or branch) of a repo into dir, optionally sparse. */
 function checkout(url, dir, ref, sparse) {
