@@ -427,7 +427,7 @@ async function loadFromLink(input: string) {
 /** A link that opens the current sketch in Wirebench (only for sketches opened from a link). */
 function copyOpenLink() {
   if (!sketchUrl) return toast('Only sketches opened from a link can be shared as a link. Save the file and share it instead.')
-  const link = `${location.origin}${location.pathname}?open=${encodeURIComponent(sketchUrl)}`
+  const link = `${appBase()}?open=${encodeURIComponent(sketchUrl)}`
   navigator.clipboard.writeText(link).then(
     () => setStatus('Link copied. Anyone can open this sketch in Wirebench with it.'),
     () => toast(link),
@@ -510,7 +510,14 @@ function exportMenu(): MenuEntry[] {
 const embedDialog = $<HTMLDialogElement>('embed-dialog')
 const embedUrl = $<HTMLInputElement>('embed-url')
 const embedCode = $<HTMLTextAreaElement>('embed-code')
-const appBase = () => `${location.origin}${location.pathname}`
+/**
+ * Where embeds and shared links point. On a local dev server that's the public site, since a
+ * localhost link breaks once pasted anywhere else.
+ */
+const appBase = () =>
+  /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname)
+    ? (document.querySelector<HTMLLinkElement>('link[rel=canonical]')?.href ?? 'https://wirebench.elabins.com/')
+    : `${location.origin}${location.pathname}`
 
 /** The viewer link for the dialog's current settings, or null without a sketch link. */
 function embedSrc(): string | null {
