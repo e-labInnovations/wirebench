@@ -770,6 +770,83 @@ export class Editor {
     }
   }
 
+  // ---------- bendable legs ----------
+  /** Leg points of a part in scene coordinates. */
+  private legScene(item: PartItem, legIdx: number): Point[] {
+    const leg = item.legs[legIdx]
+    const m = partMatrix(item)
+    return leg.points.map((p) => {
+      const r = new DOMPoint(leg.origin.x + p.x, leg.origin.y + p.y).matrixTransform(m)
+      return { x: r.x, y: r.y }
+    })
+  }
+
+  /**
+   * What part of a bendable leg is under p: its end, a bend, or a segment (with the
+   * nearest point on it).
+   */
+  legAt(item: PartItem, p: Point): { leg: number; point: number } | { leg: number; segment: number; at: Point } | null {
+    const tol = Math.max(this.scene.legWidth(item), 6 / Math.max(this.getScale(), 0.5))
+    for (let i = 0; i < item.legs.length; i++) {
+      const pts = this.legScene(item, i)
+      if (pts.length < 2) continue
+      for (let k = pts.length - 1; k >= 1; k--) if (dist(pts[k], p) <= tol) return { leg: i, point: k }
+    }
+    for (let i = 0; i < item.legs.length; i++) {
+      const pts = this.legScene(item, i)
+      for (let k = 0; k < pts.length - 1; k++) {
+        const a = pts[k]
+        const b = pts[k + 1]
+        const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2
+        const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len2)) : 0
+        const q = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
+        if (dist(q, p) <= tol * 0.8 && t > 0.05 && t < 0.95) return { leg: i, segment: k, at: q }
+      }
+    }
+    return null
+  }
+
+  /** Add a bend to a leg at scene point p, on segment `segment`. Returns the new point's index. */
+  insertLegPoint(item: PartItem, legIdx: number, segment: number, p: Point): number {
+    const leg = item.legs[legIdx]
+    const local = new DOMPoint(p.x, p.y).matrixTransform(partMatrix(item).inverse())
+    leg.points.splice(segment + 1, 0, { x: local.x - leg.origin.x, y: local.y - leg.origin.y })
+    this.touched.add(item.mi)
+    this.scene.updateLegs(item)
+    this.scene.draw(item)
+    return segment + 1
+  }
+
+  /** Remove a bend from a leg (double-click). */
+  removeLegPoint(item: PartItem, legIdx: number, point: number) {
+    const leg = item.legs[legIdx]
+    if (point <= 0 || point >= leg.points.length - 1) return false
+    this.checkpoint()
+    leg.points.splice(point, 1)
+    this.touched.add(item.mi)
+    this.scene.draw(item)
+    this.paintSelection()
+    this.committed()
+    return true
+  }
+
+  /** Drag one point of a leg. The end snaps into a hole or onto another connector. */
+  beginLegDrag(item: PartItem, legIdx: number, point: number) {
+    this.touched.add(item.mi)
+    const leg = item.legs[legIdx]
+    const isEnd = point === leg.points.length - 1
+    return {
+      move: (p: Point, snap = true) => {
+        const target = isEnd && snap ? this.nearestConnector(p, new Set([item.mi])) : undefined
+        this.showHover(target)
+        const q = target ? target.center : p
+        const local = new DOMPoint(q.x, q.y).matrixTransform(partMatrix(item).inverse())
+        leg.points[point] = { x: local.x - leg.origin.x, y: local.y - leg.origin.y }
+        this.scene.updateLegs(item)
+      },
+    }
+  }
+
   /** Move a set of wire ends together (a bendpoint). */
   moveJoint(joint: { w: WireItem; end: 0 | 1 }[], p: Point) {
     for (const { w, end } of joint) {

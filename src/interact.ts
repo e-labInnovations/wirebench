@@ -11,7 +11,7 @@
 //   empty canvas     -> pan (handled by Viewport)
 import type { Editor } from './editor'
 import { setWireEnd } from './editor'
-import type { Item, Point, WireItem } from './sketch'
+import type { Item, PartItem, Point, WireItem } from './sketch'
 import type { Scene } from './scene'
 import { dist, wireEnds } from './geometry'
 
@@ -95,6 +95,8 @@ export function attachInteractions(
         | { kind: 'joint'; joint: Joint }
         | { kind: 'bend'; w: WireItem }
         | { kind: 'curve'; w: WireItem }
+        | { kind: 'leg'; part: PartItem; leg: number; point: number }
+        | { kind: 'legBend'; part: PartItem; leg: number; segment: number; at: Point }
       let mode: Mode
       if (item.kind === 'wire') {
         const end = wireEndAt(item, startScene)
@@ -104,13 +106,18 @@ export function attachInteractions(
         } else if (e.altKey) mode = { kind: 'move' }
         else mode = ed.curvy !== modKey(e) ? { kind: 'curve', w: item } : { kind: 'bend', w: item }
       } else if (item.kind === 'part') {
-        const c = ed.connectorAt(item, startScene)
-        mode = c ? { kind: 'newWire', from: c.center, fromMi: item.mi } : { kind: 'move' }
+        // Bendable legs first: drag an end to stretch it, the middle to bend it.
+        const legHit = item.locked ? null : ed.legAt(item, startScene)
+        const c = legHit ? undefined : ed.connectorAt(item, startScene)
+        if (legHit && 'point' in legHit) mode = { kind: 'leg', part: item, leg: legHit.leg, point: legHit.point }
+        else if (legHit) mode = { kind: 'legBend', part: item, ...legHit }
+        else mode = c ? { kind: 'newWire', from: c.center, fromMi: item.mi } : { kind: 'move' }
       } else mode = { kind: 'move' }
 
       let started = false
       let mover: ReturnType<Editor['beginMove']> | null = null
       let curver: ReturnType<Editor['beginCurve']> | null = null
+      let legger: ReturnType<Editor['beginLegDrag']> | null = null
       let wire: WireItem | null = null
       stage.classList.add('dragging')
 
@@ -127,6 +134,11 @@ export function attachInteractions(
           if (mode.kind === 'wireEnd') wire = mode.w
           if (mode.kind === 'bend') mode = { kind: 'joint', joint: ed.splitWire(mode.w, startScene) }
           if (mode.kind === 'curve') curver = ed.beginCurve(mode.w, startScene)
+          if (mode.kind === 'legBend') {
+            const point = ed.insertLegPoint(mode.part, mode.leg, mode.segment, mode.at)
+            mode = { kind: 'leg', part: mode.part, leg: mode.leg, point }
+          }
+          if (mode.kind === 'leg') legger = ed.beginLegDrag(mode.part, mode.leg, mode.point)
           if (mode.kind === 'newWire') {
             wire = ed.newWire(mode.from, mode.from)
             ed.sketch.items.push(wire)
@@ -137,6 +149,7 @@ export function attachInteractions(
         }
         if (mode.kind === 'joint') return ed.moveJoint(mode.joint, ed.toScene(ev))
         if (mode.kind === 'curve') return curver!.move(ed.toScene(ev))
+        if (mode.kind === 'leg') return legger!.move(ed.toScene(ev), !ev.altKey)
         const p = ed.toScene(ev)
         if (mode.kind === 'move') {
           mover!.move({ x: p.x - startScene.x, y: p.y - startScene.y }, item.kind === 'part' && !ev.altKey)
@@ -231,6 +244,12 @@ export function attachInteractions(
     const ed = getEditor()
     // Pointer capture retargets clicks to the stage; look up what's actually under the cursor.
     const item = itemAt(document.elementFromPoint(e.clientX, e.clientY))
+    if (ed && item?.kind === 'part') {
+      // Double-click a leg bend to straighten it.
+      const hit = ed.legAt(item, ed.toScene(e))
+      if (hit && 'point' in hit) ed.removeLegPoint(item, hit.leg, hit.point)
+      return
+    }
     if (!ed || item?.kind !== 'wire') return
     const p = ed.toScene(e)
     const end = wireEndAt(item, p)
@@ -251,10 +270,13 @@ export function attachInteractions(
     const item = itemAt(e.target)
     const p = ed.toScene(e)
     let over = false
+    stage.classList.remove('over-leg')
     if (item?.kind === 'part') {
-      const c = ed.connectorAt(item, p)
+      const leg = item.locked ? null : ed.legAt(item, p)
+      const c = leg ? undefined : ed.connectorAt(item, p)
       ed.showHover(c)
-      over = !!c
+      over = !!c || (!!leg && 'point' in leg)
+      stage.classList.toggle('over-leg', !!leg && !('point' in leg))
     } else if (item?.kind === 'wire') {
       const end = wireEndAt(item, p)
       over = end != null

@@ -636,3 +636,4 @@ circle.mark-on, circle.mark-off { stroke: #fff; stroke-width: 0.6; }
 }
 .prop-input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
 .prop-error { margin: -2px 0 0 106px !important; font-size: 12px; color: var(--red); }
+#stage.over-leg, #stage.over-leg .item { cursor: copy; }

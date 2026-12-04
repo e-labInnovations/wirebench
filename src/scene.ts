@@ -140,12 +140,14 @@ export class Scene {
     }
 
     // Bendable legs, drawn on top like Fritzing does.
-    for (const leg of item.legs) {
-      if (leg.points.length < 2) continue
+    item.legs.forEach((leg, i) => {
+      if (leg.points.length < 2) return
       const style = legStyles.get(legIdFor(def, leg.connectorId)) ?? legStyles.values().next().value
       g.append(
         svgEl('polyline', {
-          points: leg.points.map((p) => `${leg.origin.x + p.x},${leg.origin.y + p.y}`).join(' '),
+          class: 'leg',
+          'data-leg': i,
+          points: legPoints(leg),
           fill: 'none',
           stroke: style?.stroke ?? '#8c8c8c',
           'stroke-width': style?.width ?? 2.7,
@@ -153,8 +155,22 @@ export class Scene {
           'stroke-linejoin': 'round',
         }),
       )
-    }
+    })
     return g
+  }
+
+  /** Redraw just the legs of a part (cheap, for dragging a leg). */
+  updateLegs(item: PartItem) {
+    const g = this.nodes.get(item.mi)
+    if (!g) return
+    item.legs.forEach((leg, i) => g.querySelector(`polyline.leg[data-leg="${i}"]`)?.setAttribute('points', legPoints(leg)))
+  }
+
+  /** Leg stroke width in part px, for hit-testing. */
+  legWidth(item: PartItem): number {
+    const def = this.def(item)
+    const geo = def && this.geometry.get(def.moduleId)
+    return geo?.legStyles.values().next().value?.width ?? 2.7
   }
 
   /** Measure connector rects in part-local px, once per part type. Needs the node in the DOM. */
@@ -252,6 +268,8 @@ export class Scene {
     return g
   }
 }
+
+const legPoints = (leg: Leg) => leg.points.map((p) => `${leg.origin.x + p.x},${leg.origin.y + p.y}`).join(' ')
 
 export function wirePath(w: WireItem) {
   const { p1, p2, cp } = w
