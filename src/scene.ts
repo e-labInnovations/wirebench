@@ -4,6 +4,7 @@ import type { Item, NoteItem, PartItem, Sketch, WireItem, Leg } from './sketch'
 import { resolvePart, type PartDef } from './library'
 import { preparePartSvg, svgEl, type LegStyle } from './partsvg'
 import { isResistor, ledColor, paintColorParts, paintResistor, parseOhms } from './props'
+import { namedColor } from './ui/inspector'
 import { apply, center, mapRect, partMatrix, wireEnds, WIRE_END_IDS, type Rect } from './geometry'
 import type { Point } from './sketch'
 
@@ -249,7 +250,7 @@ export class Scene {
     g.append(
       // Wide invisible stroke, so thin wires are easy to grab.
       svgEl('path', { d, class: 'wire-hit', fill: 'none', stroke: 'transparent', 'stroke-width': Math.max(10, w.width + 6), 'stroke-linecap': 'round' }),
-      svgEl('path', { d, fill: 'none', stroke: shade(w.color, 0.6), 'stroke-width': w.width + 1.5, 'stroke-linecap': 'round' }),
+      svgEl('path', { d, fill: 'none', stroke: wireShadow(w.color), 'stroke-width': w.width + 1.5, 'stroke-linecap': 'round' }),
       svgEl('path', { d, fill: 'none', stroke: w.color, 'stroke-width': w.width, 'stroke-linecap': 'round' }),
     )
     return g
@@ -289,6 +290,12 @@ function legIdsOf(def: PartDef) {
 
 function legIdFor(def: PartDef, connectorId: string) {
   return def.connectors.find((c) => c.id === connectorId)?.legId ?? `${connectorId}leg`
+}
+
+/** The darker edge under a wire: Fritzing's own for its named colours, a darker shade otherwise. */
+function wireShadow(color: string) {
+  const named = namedColor(color)
+  return named && named.hex === color.toLowerCase() ? named.shadow : shade(color, 0.6)
 }
 
 export function shade(hex: string, f: number): string {

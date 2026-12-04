@@ -704,3 +704,10 @@ circle.mark-on, circle.mark-off { stroke: #fff; stroke-width: 0.6; }
 .ctx-choice span { flex: 1; }
 .ctx-menu .ctx-choice button { flex: none; padding: 3px 9px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; font-weight: 550; color: var(--muted); justify-content: center; }
 .ctx-menu .ctx-choice button[aria-checked='true'] { background: var(--blue-soft); border-color: transparent; color: var(--blue); }
+.custom-color { display: flex; align-items: center; gap: 8px; margin-top: -2px; }
+.color-input { width: 34px; height: 30px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); cursor: pointer; }
+.color-input::-webkit-color-swatch-wrapper { padding: 0; }
+.color-input::-webkit-color-swatch { border: 0; border-radius: 4px; }
+.color-input::-moz-color-swatch { border: 0; border-radius: 4px; }
+.color-input.checked { outline: 2px solid var(--blue); outline-offset: 2px; }
+.hex-input { width: 92px; height: 30px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12.5px; }

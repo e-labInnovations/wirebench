@@ -49,7 +49,8 @@ browser (a Chromebook, a school lab, a tablet).
   resistors, ICs, displays, motors… Search the parts bin and drag a part onto the board.
 - **Pins snap into breadboard holes**, and parts plugged into a breadboard move with it.
 - **Wires**: drag from any pin or hole. Drag the middle of a wire to add a bendpoint,
-  `⌘`/`Ctrl`-drag to curve it, double-click a bendpoint to remove it. Ten Fritzing wire colours.
+  `⌘`/`Ctrl`-drag to curve it, double-click a bendpoint to remove it. Fritzing's 13 wire colours,
+  or any colour with the colour picker or a hex value.
 - **Bendable legs** on LEDs, resistors and capacitors: drag a leg's end into another hole.
 - **Live connections**: green marks connected pins and holes, red marks a loose wire end.
 - **Select, move, rotate, flip, copy, paste, duplicate, lock**, bring to front or send to back,

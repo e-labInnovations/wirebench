@@ -9,19 +9,31 @@ import type { GenOption } from '../generated'
 
 const inches = (px: number) => `${(px / DPI).toFixed(2)} in`
 
-/** Fritzing's breadboard wire colours. */
-export const WIRE_COLORS: [string, string][] = [
-  ['Blue', '#418dd9'],
-  ['Red', '#cc1414'],
-  ['Black', '#404040'],
-  ['Yellow', '#ffe24d'],
-  ['Green', '#47cc79'],
-  ['Grey', '#999999'],
-  ['White', '#ffffff'],
-  ['Orange', '#ff7033'],
-  ['Brown', '#8c3b00'],
-  ['Purple', '#ab58a2'],
+/**
+ * Fritzing's breadboard wire colours (resources/ratsnestcolors.xml): name, wire colour, the
+ * darker edge Fritzing draws under it, and older values of the same colour in existing files.
+ */
+export const WIRE_COLORS: { name: string; hex: string; shadow: string; old?: string[] }[] = [
+  { name: 'Blue', hex: '#418dd9', shadow: '#1b5bb3' },
+  { name: 'Red', hex: '#cc1414', shadow: '#8c0000' },
+  { name: 'Black', hex: '#404040', shadow: '#000000' },
+  { name: 'Yellow', hex: '#fff800', shadow: '#d6d63a', old: ['#ffe24d', '#a09c00'] },
+  { name: 'Green', hex: '#25cc35', shadow: '#00a527', old: ['#47cc79'] },
+  { name: 'Grey', hex: '#999999', shadow: '#666666' },
+  { name: 'White', hex: '#ffffff', shadow: '#999999' },
+  { name: 'Orange', hex: '#ef6100', shadow: '#ad6a38', old: ['#ff7033'] },
+  { name: 'Ochre', hex: '#a37911', shadow: '#846521' },
+  { name: 'Cyan', hex: '#33ffc5', shadow: '#00a0c6' },
+  { name: 'Purple', hex: '#ab58a2', shadow: '#7a3a73' },
+  { name: 'Brown', hex: '#8c3b00', shadow: '#6c2710' },
+  { name: 'Pink', hex: '#fa50e6', shadow: '#dc00dc' },
 ]
+
+/** The named Fritzing colour a hex belongs to (including older shades), if any. */
+export function namedColor(hex: string) {
+  const h = hex.toLowerCase()
+  return WIRE_COLORS.find((c) => c.hex === h || c.old?.includes(h))
+}
 
 export interface InspectorActions {
   rotate: () => void
@@ -245,17 +257,41 @@ export class Inspector {
       const swatches = el('div', 'swatches')
       swatches.setAttribute('role', 'radiogroup')
       swatches.setAttribute('aria-label', 'Wire colour')
-      for (const [name, hex] of WIRE_COLORS) {
+      const named = namedColor(item.color)
+      for (const c of WIRE_COLORS) {
         const b = el('button', 'swatch-btn')
         b.type = 'button'
-        b.title = name
+        b.title = c.name
         b.setAttribute('role', 'radio')
-        b.setAttribute('aria-label', name)
-        b.setAttribute('aria-checked', String(hex.toLowerCase() === item.color.toLowerCase()))
-        b.style.setProperty('--c', hex)
-        b.addEventListener('click', () => this.actions.wireColor(hex))
+        b.setAttribute('aria-label', c.name)
+        b.setAttribute('aria-checked', String(named === c))
+        b.style.setProperty('--c', c.hex)
+        b.addEventListener('click', () => this.actions.wireColor(c.hex))
         swatches.append(b)
       }
+      // Any other colour: Fritzing stores wire colours as hex, so custom ones round-trip.
+      const custom = el('div', 'custom-color')
+      const picker = el('input', 'color-input')
+      picker.type = 'color'
+      picker.value = /^#[0-9a-f]{6}$/i.test(item.color) ? item.color.toLowerCase() : '#418dd9'
+      picker.setAttribute('aria-label', 'Custom wire colour')
+      picker.title = 'Pick any colour'
+      if (!named) picker.classList.add('checked')
+      const hexIn = el('input', 'prop-input hex-input')
+      hexIn.value = item.color.toLowerCase()
+      hexIn.spellcheck = false
+      hexIn.maxLength = 7
+      hexIn.setAttribute('aria-label', 'Colour as hex')
+      const label = el('span', 'muted', named ? named.name : 'Custom')
+      const apply = (v: string) => {
+        const h = v.trim().toLowerCase().replace(/^([0-9a-f]{6})$/, '#$1')
+        if (/^#[0-9a-f]{6}$/.test(h) && h !== item.color.toLowerCase()) this.actions.wireColor(h)
+        else hexIn.value = item.color.toLowerCase()
+      }
+      picker.addEventListener('change', () => apply(picker.value))
+      hexIn.addEventListener('change', () => apply(hexIn.value))
+      hexIn.addEventListener('keydown', (e) => e.key === 'Enter' && hexIn.blur())
+      custom.append(picker, hexIn, label)
       const curvy = el('label', 'switch')
       const box = el('input')
       box.type = 'checkbox'
@@ -277,6 +313,7 @@ export class Inspector {
         el('p', 'lead', item.title),
         el('p', 'field-label', 'Colour'),
         swatches,
+        custom,
         rows([
           ['Length', inches(len)],
           ['Pieces', chain.length === 1 ? '1 (no bendpoints)' : `${chain.length} (${chain.length - 1} ${chain.length === 2 ? 'bendpoint' : 'bendpoints'})`],

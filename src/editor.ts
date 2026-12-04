@@ -15,7 +15,7 @@ import { xmlPropsFor } from './props'
 
 const GRID = DPI * 0.1
 const SNAP = 7
-export const DEFAULT_WIRE_COLOR = '#418dd9'
+export const DEFAULT_WIRE_COLOR = '#418dd9' // Fritzing's blue
 
 interface Snapshot {
   items: Item[]
